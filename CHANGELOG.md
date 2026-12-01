@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.0
+
+- Moved to ikigai-core 0.5.7.
+
 ## 0.6.3
 
 - Two dialect mappings, installable by name: `urn:markdown:mapping:mdbook` (chapters and
