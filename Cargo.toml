@@ -1,6 +1,6 @@
 [package]
 name = "ikigai-markdown"
-version = "0.6.3"
+version = "0.7.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 description = "Markdown as a graph for ikigai: urn:markdown:lift — one generic structural lift (frontmatter, sections, lists, links, code) plus a mapping resource (a lift profile and SPARQL CONSTRUCTs) that turns the structure into a domain model. The lifter knows no document vocabulary; the mapping carries all of it."
@@ -27,7 +27,8 @@ http-client = ["oxigraph/http-client"]
 # (ledger #2965); root alone may use ContentStore::put / put_replay.
 # Core's types are in this crate's API, hence this crate's own minor bump.
 # 0.4.1: core 0.4.0 (scope opacity, structured denials; the cascade, ledger #3893).
-ikigai-core = "0.4.3"
+# Core 0.5 cascade: 0.5.7 enables clean reuse by default.
+ikigai-core = "0.5.7"
 async-trait = "0.1"
 # CommonMark with GFM tables, task lists and YAML-style metadata blocks. Default
 # features off: the `html` renderer is not used (md->html is out of scope).
@@ -45,7 +46,7 @@ regex = "1.12"
 # stays pure Rust — the same posture as ikigai-linkeddata.
 oxigraph = { version = "0.5.11", default-features = false, features = ["rdf-12"] }
 # The shared classifier enables the RDF 1.2 algebra, so Oxigraph must use matching term types.
-ikigai-rdf = { version = "0.6.1", default-features = false, features = ["sparql-algebra"] }
+ikigai-rdf = { version = "0.7.0", default-features = false, features = ["sparql-algebra"] }
 # The bounds on caller SPARQL — a mapping's `md:construct` is caller text (ledger #963):
 # `limits::check_sparql` + the sized thread keep a nested or chained query from overflowing
 # the stack and aborting the host, `budget::check_query` keeps the planner, which cannot be
@@ -62,8 +63,8 @@ ikigai-rdf = { version = "0.6.1", default-features = false, features = ["sparql-
 # 0.4.0 is the store on core 0.3.0 (the scoped content store, ledger #2965).
 # 0.5.0 adds the store-graph-written resource (ledger #3348).
 # 0.6.0 is the store on core 0.4.0 (the cascade, ledger #3893).
-# ⚠ `"0.6.0"` is a CEILING as well as a floor — `<0.7.0`.
-ikigai-store = { version = "0.6.0", default-features = false }
+# 0.7.1 is the store on core 0.5.
+ikigai-store = { version = "0.7.1", default-features = false }
 # The parser oxigraph itself uses, named so a construct's ALGEBRA can be measured by
 # `budget::check_query` before oxigraph plans it. Already in the graph through oxigraph,
 # which pins `=0.4.7` and converts from this type (`for_query`); the caret unifies with it.
@@ -80,8 +81,8 @@ oxigraph = { version = "0.5.11", default-features = false, features = ["js"] }
 # #2384). A DEV-dependency only: which file module answers there is the host's choice, and
 # this crate opens no file itself. 0.4.1 is the file module on core 0.3.0; 0.6.0 on core 0.4.0
 # (the cascade, ledger #3893).
-# ⚠ A CEILING as well as a floor: `<0.7.0`.
-ikigai-fs = "0.6.0"
+# 0.7.0 is the file module on core 0.5.
+ikigai-fs = "0.7.0"
 futures = "0.3"
 # `tests/tree_guard.rs` holds the tokens it forbids as SHA-256 hashes, so that the
 # guard can scan itself and pass.
@@ -95,9 +96,9 @@ sha2 = "0.10"
 # 0.12.0 turns BODIES and BODY-INPUTS on (ledger #2249, #2457).
 # 0.14.0 is conformance on core 0.3.0 (the scoped content store, ledger #2965); 0.15.0 on
 # core 0.4.0 (the cascade, ledger #3893).
-# ⚠ A CEILING as well as a floor: `<0.16.0`.
-ikigai-conformance = "0.15.0"
-# Restore engine pipeline coverage on core 0.4 (cascade, ledger #3935).
+# 0.16.0 is conformance on core 0.5.
+ikigai-conformance = "0.16.0"
+# Pipeline tests await ikigai-engine on core 0.5; see tests/pipeline.rs.
 ikigai-engine = "0.6.0"
 # The engine reads each contract as JSON; the tests install this renderer.
 serde_json = "1"

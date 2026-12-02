@@ -244,7 +244,7 @@ impl<'a> Allowance<'a> {
     /// not take, and the milliseconds that were LEFT rather than the caller's budget.
     fn explain(&self, e: Error, what: &str, left: Option<&str>) -> Error {
         match e {
-            Error::Timeout(_) => Error::Timeout(format!(
+            Error::Timeout(_) | Error::OverBudget { .. } => Error::Timeout(format!(
                 "Narrow the construct — fewer unrelated patterns, a bound subject — or ask \
                  the host for a larger budget. {what} ran past this lift's time budget of \
                  {} ms and was stopped; a lift's constructs share one budget, and {} ms of it \
