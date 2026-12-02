@@ -61,9 +61,9 @@
 //!    [`crate::Mapping::parse`] and [`crate::apply`], which have no caller, run under a
 //!    process-wide default and its base (5 s). On wasm there are no threads: the evaluation
 //!    runs inline, as the store's does there, and cannot be stopped partway. But the
-//!    allowance is still kept, on the kernel's injected clock (`inv.now()`), since
-//!    `Instant::now` panics there: a construct or a
-//!    snapshot's next document is refused once it is spent (ledger #2197). A host that
+//!    allowance is kept on the kernel's injected clock (`inv.operational_now()`) because
+//!    `Instant::now` panics there. A construct or a snapshot's next document is refused
+//!    once the allowance is spent (ledger #2197). A host that
 //!    injects no clock gets no deadline.
 //!
 //! Every refusal of the text is a typed [`Error::InvalidArgument`] on `mapping`, the argument
@@ -101,14 +101,19 @@ pub(crate) enum Clock<'a> {
     /// This process's monotonic clock. Native only: on wasm `Instant::now` panics.
     #[cfg(not(target_family = "wasm"))]
     Monotonic,
-    /// The invocation's, `inv.now()`: the kernel's injected [`ikigai_core::Clock`], which is
-    /// the only clock a wasm host has (a browser's is `Date.now()`-backed). When it answers
-    /// `None`, nothing is timed. Native builds construct it only in tests.
+    /// The kernel's injected [`ikigai_core::Clock`], read via `inv.operational_now()`.
+    /// When it answers `None`, nothing is timed. Native builds construct it only in tests.
     #[cfg_attr(not(target_family = "wasm"), allow(dead_code))]
     Invocation(&'a (dyn Fn() -> Option<Time> + Sync + 'a)),
     /// None: nothing is timed.
     #[cfg_attr(not(target_family = "wasm"), allow(dead_code))]
     Untimed,
+}
+
+// Native unit tests can exercise the WASM clock path through the real endpoints.
+#[cfg(all(test, not(target_family = "wasm")))]
+std::thread_local! {
+    pub(crate) static TEST_INVOCATION_CLOCK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 impl<'a> Clock<'a> {
@@ -125,8 +130,8 @@ impl<'a> Clock<'a> {
         }
     }
 
-    /// The clock of an invocation, `now` being its `inv.now()`: natively the monotonic one,
-    /// as the store's doors time an evaluation, and on wasm the kernel's.
+    /// The clock for an invocation's budget. Native uses the monotonic clock. WASM
+    /// uses `now`, which reads `inv.operational_now()`.
     pub(crate) fn of(now: &'a (dyn Fn() -> Option<Time> + Sync + 'a)) -> Clock<'a> {
         #[cfg(target_family = "wasm")]
         {
@@ -134,6 +139,10 @@ impl<'a> Clock<'a> {
         }
         #[cfg(not(target_family = "wasm"))]
         {
+            #[cfg(test)]
+            if TEST_INVOCATION_CLOCK.get() {
+                return Clock::Invocation(now);
+            }
             let _ = now;
             Clock::Monotonic
         }
@@ -465,7 +474,7 @@ mod tests {
         );
     }
 
-    /// The kernel's clock, `inv.now()`, as a wasm lift reads it: a time a test moves.
+    /// The kernel's clock, `inv.operational_now()`, as a wasm lift reads it: a time a test moves.
     struct Kernel(std::sync::atomic::AtomicU64);
     impl Kernel {
         fn now(&self) -> Option<Time> {
