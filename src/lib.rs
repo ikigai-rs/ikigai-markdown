@@ -142,8 +142,8 @@ pub fn space() -> EndpointSpace {
 /// [`space`], with the lift's SPARQL running under `budget` (ledger #1344), on EVERY target:
 /// natively it is [`space_with_budget`] over this machine's config home, and on wasm, where
 /// there is no [`MappingHome`] to name, it is how a host sets a budget at all (ledger #2197).
-/// There a lift is timed on the kernel's injected clock, `inv.now()`, so a host that injects
-/// none gets no deadline.
+/// There a lift is timed on the kernel's injected clock, `inv.operational_now()`. A host that
+/// injects no clock gets no deadline.
 ///
 /// ```
 /// use std::time::Duration;
@@ -285,8 +285,8 @@ impl Endpoint for LiftEndpoint {
         // The caller's time budget, for every construct of this lift together (ledger
         // #1344). It starts once `src` and `mapping` have resolved: it bounds the SPARQL,
         // not the reading of the inputs, which their own endpoints answer for.
-        // On wasm its clock is the kernel's, `inv.now()` (ledger #2197).
-        let now = || inv.now();
+        // On wasm its clock is the kernel's, `inv.operational_now()` (ledger #2197).
+        let now = || inv.operational_now();
         let allowance =
             sparql::Allowance::new(&self.budget, inv.capability, sparql::Clock::of(&now));
         let mapping = match mapping_text {
@@ -482,6 +482,95 @@ mod tests {
         assert_eq!(d.iri.as_str(), "urn:file:x.md");
         let d = doc_ref(None, None).unwrap();
         assert_eq!(d.iri.as_str(), "urn:markdown:doc:anonymous");
+    }
+}
+
+#[cfg(all(test, not(target_family = "wasm")))]
+mod invocation_budget_tests {
+    use super::*;
+    use futures::executor::block_on;
+    use ikigai_core::{ArgRef, Capability, FixedClock, FnEndpoint, Kernel, Request, Scope, Time};
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    // Every read advances by the whole test budget, without sleeps or wall time.
+    struct SteppingClock(AtomicU64);
+
+    impl ikigai_core::Clock for SteppingClock {
+        fn now(&self) -> Time {
+            Time::from_millis(self.0.fetch_add(1_000, Ordering::Relaxed))
+        }
+    }
+
+    const DOC: &str = "urn:test:budget:document";
+
+    fn budget_space(duration: Duration) -> EndpointSpace {
+        base_space(EvaluationBudget::new(TimeBudget::new(duration))).bind(
+            Exact::new(DOC),
+            FnEndpoint::new("budget-test-document", |_| {
+                Ok(
+                    Representation::new(ReprType::new("text/markdown"), b"# Title".to_vec())
+                        .cacheable(),
+                )
+            }),
+        )
+    }
+
+    fn requests() -> [Request; 2] {
+        let mapping = br#"@prefix md: <https://ikigai-rs.dev/ns/md#> .
+            <#m> a md:Mapping ;
+                md:construct "CONSTRUCT { <urn:test:s> <urn:test:p> true } WHERE {}" ."#;
+        [(LIFT_IRI, "src"), (SNAPSHOT_IRI, "docs")].map(|(iri, arg)| {
+            Request::new(Verb::Source, Iri::parse(iri).unwrap())
+                .with_arg(arg, ArgRef::Inline(DOC.as_bytes().to_vec()))
+                .with_arg("mapping", ArgRef::Inline(mapping.to_vec()))
+        })
+    }
+
+    fn assert_timeout_with_pinned_world_time(request: Request, detail: &str) {
+        sparql::TEST_INVOCATION_CLOCK.set(true);
+        let kernel = Kernel::new(Arc::new(budget_space(Duration::from_secs(1))))
+            .with_clock(Arc::new(SteppingClock(AtomicU64::new(10_000))));
+        let caller = Capability::scoped(["urn:cap:test:read"]);
+        let scope = Scope::empty().with_named_at(
+            Iri::parse("urn:test:budget:pinned").unwrap(),
+            Arc::new(EndpointSpace::new()),
+            Arc::new(FixedClock::at(1_000)),
+        );
+        let result = block_on(kernel.issue_in(request, &caller, scope));
+        match result {
+            Err(Error::Timeout(message)) => assert!(message.contains(detail), "{message}"),
+            Err(error) => panic!("expected {detail} to time out, got {error}"),
+            Ok(_) => panic!("expected {detail} to time out, but it answered"),
+        }
+    }
+
+    #[test]
+    fn lift_budget_expires_even_when_world_time_is_pinned() {
+        let [lift, _] = requests();
+        assert_timeout_with_pinned_world_time(lift, "construct");
+    }
+
+    #[test]
+    fn snapshot_budget_expires_even_when_world_time_is_pinned() {
+        let [_, snapshot] = requests();
+        assert_timeout_with_pinned_world_time(snapshot, "the snapshot");
+    }
+
+    #[test]
+    fn invocation_clock_budgets_leave_lift_and_snapshot_cacheable() {
+        sparql::TEST_INVOCATION_CLOCK.set(true);
+        let kernel = Kernel::new(Arc::new(budget_space(Duration::from_secs(60))))
+            .with_clock(Arc::new(FixedClock::at(10_000)));
+        let caller = Capability::scoped(["urn:cap:test:read"]);
+        for request in requests() {
+            assert!(!kernel.is_cached(&request, &caller));
+            let first = block_on(kernel.issue(request.clone(), &caller)).unwrap();
+            assert!(kernel.is_cached(&request, &caller), "{}", request.target);
+            let second = block_on(kernel.issue(request, &caller)).unwrap();
+            assert_eq!(first.bytes, second.bytes);
+        }
     }
 }
 

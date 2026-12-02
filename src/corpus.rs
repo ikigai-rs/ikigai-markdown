@@ -215,7 +215,7 @@ impl SnapshotEndpoint {
         mapping: Option<&str>,
     ) -> Result<Vec<u8>> {
         let list = document_list(docs)?;
-        let now = || inv.now();
+        let now = || inv.operational_now();
         let allowance = Allowance::new(&self.budget, inv.capability, Clock::of(&now));
         let mut read = 0usize;
         let mut out = Vec::new();

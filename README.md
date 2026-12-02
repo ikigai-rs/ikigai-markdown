@@ -169,7 +169,7 @@ cut. Editing the mapping re-lifts every document under it with no rebuild.
   with a transient `Unavailable`. A host sets its own with `space_with_budget`, or
   `space_under_budget` on any target. On wasm there are no threads, so a construct runs
   inline and cannot be stopped partway; the budget is read on the kernel's injected clock
-  (`inv.now()`), and a lift or snapshot that has spent it is refused before its next
+  (`inv.operational_now()`), and a lift or snapshot that has spent it is refused before its next
   construct or document. A wasm host that injects no clock gets no deadline.
 - **A construct reads only the document: no `SERVICE`.** A `SERVICE` anywhere in a
   construct (inside `EXISTS` or `OPTIONAL`, `SILENT`, or with a variable name) is refused
