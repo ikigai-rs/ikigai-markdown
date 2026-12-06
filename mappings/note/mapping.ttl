@@ -84,29 +84,51 @@
     """ .
 
 shape:text a sh:NodeShape ; sh:targetClass dcmitype:Text ;
-    sh:property [ sh:path dct:identifier ; sh:maxCount 1 ; sh:datatype xsd:string ],
-                [ sh:path dct:title ; sh:datatype xsd:string ],
-                [ sh:path dct:subject ; sh:class skos:Concept ],
-                [ sh:path dct:isPartOf ; sh:class dcmitype:Text ],
-                [ sh:path dct:description ; sh:datatype xsd:string ],
-                [ sh:path dct:references ; sh:class oa:SpecificResource ],
-                [ sh:path dct:hasPart ; sh:class oa:SpecificResource ] .
+    sh:property shape:text-dct-identifier,
+                shape:text-dct-title,
+                shape:text-dct-subject,
+                shape:text-dct-isPartOf,
+                shape:text-dct-description,
+                shape:text-dct-references,
+                shape:text-dct-hasPart .
+
+shape:text-dct-identifier sh:path dct:identifier ; sh:maxCount 1 ; sh:datatype xsd:string .
+shape:text-dct-title sh:path dct:title ; sh:datatype xsd:string .
+shape:text-dct-subject sh:path dct:subject ; sh:class skos:Concept .
+shape:text-dct-isPartOf sh:path dct:isPartOf ; sh:class dcmitype:Text .
+shape:text-dct-description sh:path dct:description ; sh:datatype xsd:string .
+shape:text-dct-references sh:path dct:references ; sh:class oa:SpecificResource .
+shape:text-dct-hasPart sh:path dct:hasPart ; sh:class oa:SpecificResource .
 
 shape:annotation a sh:NodeShape ; sh:targetClass oa:Annotation ;
-    sh:property [ sh:path oa:motivatedBy ; sh:minCount 1 ; sh:maxCount 1 ; sh:in (oa:linking) ],
-                [ sh:path oa:hasTarget ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ],
-                [ sh:path oa:hasBody ; sh:minCount 1 ; sh:maxCount 1 ; sh:class oa:SpecificResource ] .
+    sh:property shape:annotation-oa-motivatedBy,
+                shape:annotation-oa-hasTarget,
+                shape:annotation-oa-hasBody .
+
+shape:annotation-oa-motivatedBy sh:path oa:motivatedBy ; sh:minCount 1 ; sh:maxCount 1 ; sh:in (oa:linking) .
+shape:annotation-oa-hasTarget sh:path oa:hasTarget ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI .
+shape:annotation-oa-hasBody sh:path oa:hasBody ; sh:minCount 1 ; sh:maxCount 1 ; sh:class oa:SpecificResource .
 
 shape:reference a sh:NodeShape ; sh:targetClass oa:SpecificResource ;
-    sh:property [ sh:path oa:hasSource ; sh:minCount 1 ; sh:maxCount 1 ; sh:class oa:TextualBody ],
-                [ sh:path oa:hasSelector ; sh:maxCount 1 ; sh:class oa:FragmentSelector ] .
+    sh:property shape:reference-oa-hasSource,
+                shape:reference-oa-hasSelector .
+
+shape:reference-oa-hasSource sh:path oa:hasSource ; sh:minCount 1 ; sh:maxCount 1 ; sh:class oa:TextualBody .
+shape:reference-oa-hasSelector sh:path oa:hasSelector ; sh:maxCount 1 ; sh:class oa:FragmentSelector .
 
 shape:name a sh:NodeShape ; sh:targetClass oa:TextualBody ;
-    sh:property [ sh:path rdf:value ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ],
-                [ sh:path dct:title ; sh:maxCount 1 ; sh:datatype xsd:string ] .
+    sh:property shape:name-rdf-value,
+                shape:name-dct-title .
+
+shape:name-rdf-value sh:path rdf:value ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string .
+shape:name-dct-title sh:path dct:title ; sh:maxCount 1 ; sh:datatype xsd:string .
 
 shape:fragment a sh:NodeShape ; sh:targetClass oa:FragmentSelector ;
-    sh:property [ sh:path rdf:value ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] .
+    sh:property shape:fragment-rdf-value .
+
+shape:fragment-rdf-value sh:path rdf:value ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string .
 
 shape:tag a sh:NodeShape ; sh:targetClass skos:Concept ;
-    sh:property [ sh:path skos:prefLabel ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] .
+    sh:property shape:tag-skos-prefLabel .
+
+shape:tag-skos-prefLabel sh:path skos:prefLabel ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string .

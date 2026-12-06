@@ -348,7 +348,6 @@ fn key(t: &TermPattern) -> Option<String> {
     match t {
         TermPattern::Variable(v) => Some(format!("?{}", v.as_str())),
         TermPattern::BlankNode(b) => Some(format!("_:{}", b.as_str())),
-        TermPattern::NamedNode(n) => Some(format!("<{}>", n.as_str())),
         _ => None,
     }
 }

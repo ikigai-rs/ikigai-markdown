@@ -4,7 +4,7 @@
 //! and GFM constructs — frontmatter, headings, paragraphs, lists, links, code,
 //! tables, HTML blocks — and applies the operations a [`Profile`] asks for by name.
 //! The optional linked-note profile adds syntax, not a document vocabulary.
-//! A branch here that recognizes one project's convention is a bug.
+//! A branch here that recognizes one project's convention is a bug: that belongs in the mapping.
 //!
 //! ## The graph
 //!

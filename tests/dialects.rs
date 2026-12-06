@@ -1,4 +1,6 @@
-//! The dialect mappings for slide decks, books, and linked notes.
+//! The dialect mappings: `mappings/lectern` (Lectern Markdown slide decks),
+//! `mappings/mdbook` (an mdBook's source), and `mappings/note` (linked notes),
+//! with the course directives the first two share.
 //!
 //! Each fixture lifts to a pinned graph (`tests/fixtures/{dialect}/expected.nt`), each
 //! mapping is found by name in a config home, and the directives lift with their fields,

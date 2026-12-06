@@ -1057,6 +1057,14 @@ fn constructs_reading_disabled_linked_note_syntax_warn() {
         ("?s md:targetName ?name", "md:embed true", "targetName"),
         ("?s md:label ?label", "md:wikilink true", "label"),
         ("?s md:fragment ?fragment", "md:embed true", "fragment"),
+        ("?s md:blockId+ ?id", "md:blockId true", "blockId"),
+        ("?s (md:label|md:fragment) ?x", "md:wikilink true", "label"),
+        ("?s ^md:blockId ?id", "md:blockId true", "blockId"),
+        (
+            "VALUES ?p { md:blockId } ?s ?p ?o",
+            "md:blockId true",
+            "blockId",
+        ),
         ("?s md:block/md:blockId ?id", "md:blockId true", "blockId"),
         ("VALUES ?class { md:Tag } ?s a ?class", "md:tag true", "Tag"),
     ] {
@@ -1074,10 +1082,16 @@ fn constructs_reading_disabled_linked_note_syntax_warn() {
             .iter()
             .filter(|f| f.code == "linked-note-disabled")
             .collect();
-        assert_eq!(warnings.len(), 1, "{pattern}: {report:?}");
-        assert_eq!(warnings[0].severity, Severity::Warning);
+        assert_eq!(
+            warnings.len(),
+            if pattern.contains("|") { 2 } else { 1 },
+            "{pattern}: {report:?}"
+        );
+        assert!(warnings.iter().all(|f| f.severity == Severity::Warning));
         assert!(
-            warnings[0].message.contains(&format!("md:{term}")),
+            warnings
+                .iter()
+                .any(|f| f.message.contains(&format!("md:{term}"))),
             "{warnings:?}"
         );
         assert!(
@@ -1088,6 +1102,14 @@ fn constructs_reading_disabled_linked_note_syntax_warn() {
             "{pattern} with {switches}"
         );
     }
+    let mapping = r#"@prefix md: <https://ikigai-rs.dev/ns/md#> .
+        <urn:mapping> a md:Mapping ; md:wikilink true ;
+        md:construct """PREFIX md: <https://ikigai-rs.dev/ns/md#>
+        CONSTRUCT { ?s <urn:ex:p> 1 } WHERE { ?s a md:Embed }""" ."#;
+    assert!(check_mapping(mapping, MAPPING_IRI)
+        .findings
+        .iter()
+        .any(|f| f.code == "linked-note-disabled" && f.message.contains("md:Embed")));
 }
 
 #[test]

@@ -1331,7 +1331,7 @@ fn inline_html_attributes_are_not_tags() {
 #[test]
 fn a_caret_address_must_end_the_last_line_and_be_outside_code() {
     let graph = lift(
-        "Earlier ^early\nThen words ^middle stay.\nLast ^yes\n\nTrailing code `^code`\n\nCode then address `literal` ^after",
+        "Earlier ^early\nThen words ^middle stay.\nLast ^yes\n\nEarlier ^early\nmore text here\n\nword^id\n\nTrailing code `^code`\n\nCode then address `literal` ^after",
         &doc("note.md"),
         &Mapping::parse(NOTE_MAPPING, "urn:ex:mapping").unwrap().profile,
     );
@@ -1404,6 +1404,21 @@ fn property_values_exclude_backslash_hard_breaks_but_keep_literal_backslashes() 
             "{newline:?}"
         );
     }
+}
+
+#[test]
+fn earlier_backslash_breaks_before_a_property_are_skipped() {
+    let profile = Mapping::parse(NOTE_MAPPING, "urn:ex:mapping")
+        .unwrap()
+        .profile;
+    let graph = lift("`a\nb` x\\\nk:: v\\\nend", &doc("note.md"), &profile);
+    assert_eq!(
+        ask(
+            &graph,
+            "SELECT ?key ?value WHERE { ?p a md:Property ; md:key ?key ; md:value ?value }"
+        ),
+        vec![row(&["k", "v"])]
+    );
 }
 
 #[test]
