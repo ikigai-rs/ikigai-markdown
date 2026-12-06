@@ -1,0 +1,110 @@
+<urn:markdown:doc:note.md#b1> <http://purl.org/dc/terms/description> "title:: Sample" .
+<urn:markdown:doc:note.md#b1> <http://purl.org/dc/terms/isPartOf> <urn:markdown:doc:note.md> .
+<urn:markdown:doc:note.md#b1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://purl.org/dc/dcmitype/Text> .
+<urn:markdown:doc:note.md#b1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://ikigai-rs.dev/ns/md#Paragraph> .
+<urn:markdown:doc:note.md#b1> <https://ikigai-rs.dev/ns/md#document> <urn:markdown:doc:note.md> .
+<urn:markdown:doc:note.md#b1> <https://ikigai-rs.dev/ns/md#endLine> "1"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<urn:markdown:doc:note.md#b1> <https://ikigai-rs.dev/ns/md#line> "1"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<urn:markdown:doc:note.md#b1> <https://ikigai-rs.dev/ns/md#order> "1"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<urn:markdown:doc:note.md#b1> <https://ikigai-rs.dev/ns/md#parent> <urn:markdown:doc:note.md> .
+<urn:markdown:doc:note.md#b1> <https://ikigai-rs.dev/ns/md#raw> "title:: Sample" .
+<urn:markdown:doc:note.md#b1> <https://ikigai-rs.dev/ns/md#text> "title:: Sample" .
+<urn:markdown:doc:note.md#b2> <http://purl.org/dc/terms/description> "[[Name]] [[A|B#C^D#Heading|a label]] ![[Name#^part]] and (#nested/tag). ^here" .
+<urn:markdown:doc:note.md#b2> <http://purl.org/dc/terms/hasPart> <urn:markdown:doc:note.md#note-55-reference> .
+<urn:markdown:doc:note.md#b2> <http://purl.org/dc/terms/identifier> "here" .
+<urn:markdown:doc:note.md#b2> <http://purl.org/dc/terms/isPartOf> <urn:markdown:doc:note.md> .
+<urn:markdown:doc:note.md#b2> <http://purl.org/dc/terms/references> <urn:markdown:doc:note.md#note-16-reference> .
+<urn:markdown:doc:note.md#b2> <http://purl.org/dc/terms/references> <urn:markdown:doc:note.md#note-25-reference> .
+<urn:markdown:doc:note.md#b2> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://purl.org/dc/dcmitype/Text> .
+<urn:markdown:doc:note.md#b2> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://ikigai-rs.dev/ns/md#Paragraph> .
+<urn:markdown:doc:note.md#b2> <https://ikigai-rs.dev/ns/md#blockId> "here" .
+<urn:markdown:doc:note.md#b2> <https://ikigai-rs.dev/ns/md#document> <urn:markdown:doc:note.md> .
+<urn:markdown:doc:note.md#b2> <https://ikigai-rs.dev/ns/md#endLine> "3"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<urn:markdown:doc:note.md#b2> <https://ikigai-rs.dev/ns/md#line> "3"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<urn:markdown:doc:note.md#b2> <https://ikigai-rs.dev/ns/md#order> "2"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<urn:markdown:doc:note.md#b2> <https://ikigai-rs.dev/ns/md#parent> <urn:markdown:doc:note.md> .
+<urn:markdown:doc:note.md#b2> <https://ikigai-rs.dev/ns/md#raw> "[[Name]] [[A\\|B\\#C^D#Heading|a label]] ![[Name#^part]] and (#nested/tag). ^here" .
+<urn:markdown:doc:note.md#b2> <https://ikigai-rs.dev/ns/md#text> "[[Name]] [[A|B#C^D#Heading|a label]] ![[Name#^part]] and (#nested/tag). ^here" .
+<urn:markdown:doc:note.md#b3> <http://purl.org/dc/terms/description> "id:: there" .
+<urn:markdown:doc:note.md#b3> <http://purl.org/dc/terms/identifier> "there" .
+<urn:markdown:doc:note.md#b3> <http://purl.org/dc/terms/isPartOf> <urn:markdown:doc:note.md> .
+<urn:markdown:doc:note.md#b3> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://purl.org/dc/dcmitype/Text> .
+<urn:markdown:doc:note.md#b3> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://ikigai-rs.dev/ns/md#Paragraph> .
+<urn:markdown:doc:note.md#b3> <https://ikigai-rs.dev/ns/md#blockId> "there" .
+<urn:markdown:doc:note.md#b3> <https://ikigai-rs.dev/ns/md#document> <urn:markdown:doc:note.md> .
+<urn:markdown:doc:note.md#b3> <https://ikigai-rs.dev/ns/md#endLine> "5"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<urn:markdown:doc:note.md#b3> <https://ikigai-rs.dev/ns/md#line> "5"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<urn:markdown:doc:note.md#b3> <https://ikigai-rs.dev/ns/md#order> "3"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<urn:markdown:doc:note.md#b3> <https://ikigai-rs.dev/ns/md#parent> <urn:markdown:doc:note.md> .
+<urn:markdown:doc:note.md#b3> <https://ikigai-rs.dev/ns/md#raw> "id:: there" .
+<urn:markdown:doc:note.md#b3> <https://ikigai-rs.dev/ns/md#text> "id:: there" .
+<urn:markdown:doc:note.md#note-0> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://ikigai-rs.dev/ns/md#Property> .
+<urn:markdown:doc:note.md#note-0> <https://ikigai-rs.dev/ns/md#block> <urn:markdown:doc:note.md#b1> .
+<urn:markdown:doc:note.md#note-0> <https://ikigai-rs.dev/ns/md#document> <urn:markdown:doc:note.md> .
+<urn:markdown:doc:note.md#note-0> <https://ikigai-rs.dev/ns/md#key> "title" .
+<urn:markdown:doc:note.md#note-0> <https://ikigai-rs.dev/ns/md#line> "1"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<urn:markdown:doc:note.md#note-0> <https://ikigai-rs.dev/ns/md#value> "Sample" .
+<urn:markdown:doc:note.md#note-16-body> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/ns/oa#TextualBody> .
+<urn:markdown:doc:note.md#note-16-body> <http://www.w3.org/1999/02/22-rdf-syntax-ns#value> "Name" .
+<urn:markdown:doc:note.md#note-16-reference> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/ns/oa#SpecificResource> .
+<urn:markdown:doc:note.md#note-16-reference> <http://www.w3.org/ns/oa#hasSource> <urn:markdown:doc:note.md#note-16-body> .
+<urn:markdown:doc:note.md#note-16> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/ns/oa#Annotation> .
+<urn:markdown:doc:note.md#note-16> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://ikigai-rs.dev/ns/md#Wikilink> .
+<urn:markdown:doc:note.md#note-16> <http://www.w3.org/ns/oa#hasBody> <urn:markdown:doc:note.md#note-16-reference> .
+<urn:markdown:doc:note.md#note-16> <http://www.w3.org/ns/oa#hasTarget> <urn:markdown:doc:note.md#b2> .
+<urn:markdown:doc:note.md#note-16> <http://www.w3.org/ns/oa#motivatedBy> <http://www.w3.org/ns/oa#linking> .
+<urn:markdown:doc:note.md#note-16> <https://ikigai-rs.dev/ns/md#block> <urn:markdown:doc:note.md#b2> .
+<urn:markdown:doc:note.md#note-16> <https://ikigai-rs.dev/ns/md#document> <urn:markdown:doc:note.md> .
+<urn:markdown:doc:note.md#note-16> <https://ikigai-rs.dev/ns/md#line> "3"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<urn:markdown:doc:note.md#note-16> <https://ikigai-rs.dev/ns/md#targetName> "Name" .
+<urn:markdown:doc:note.md#note-25-body> <http://purl.org/dc/terms/title> "a label" .
+<urn:markdown:doc:note.md#note-25-body> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/ns/oa#TextualBody> .
+<urn:markdown:doc:note.md#note-25-body> <http://www.w3.org/1999/02/22-rdf-syntax-ns#value> "A|B#C^D" .
+<urn:markdown:doc:note.md#note-25-fragment> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/ns/oa#FragmentSelector> .
+<urn:markdown:doc:note.md#note-25-fragment> <http://www.w3.org/1999/02/22-rdf-syntax-ns#value> "Heading" .
+<urn:markdown:doc:note.md#note-25-reference> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/ns/oa#SpecificResource> .
+<urn:markdown:doc:note.md#note-25-reference> <http://www.w3.org/ns/oa#hasSelector> <urn:markdown:doc:note.md#note-25-fragment> .
+<urn:markdown:doc:note.md#note-25-reference> <http://www.w3.org/ns/oa#hasSource> <urn:markdown:doc:note.md#note-25-body> .
+<urn:markdown:doc:note.md#note-25> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/ns/oa#Annotation> .
+<urn:markdown:doc:note.md#note-25> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://ikigai-rs.dev/ns/md#Wikilink> .
+<urn:markdown:doc:note.md#note-25> <http://www.w3.org/ns/oa#hasBody> <urn:markdown:doc:note.md#note-25-reference> .
+<urn:markdown:doc:note.md#note-25> <http://www.w3.org/ns/oa#hasTarget> <urn:markdown:doc:note.md#b2> .
+<urn:markdown:doc:note.md#note-25> <http://www.w3.org/ns/oa#motivatedBy> <http://www.w3.org/ns/oa#linking> .
+<urn:markdown:doc:note.md#note-25> <https://ikigai-rs.dev/ns/md#block> <urn:markdown:doc:note.md#b2> .
+<urn:markdown:doc:note.md#note-25> <https://ikigai-rs.dev/ns/md#document> <urn:markdown:doc:note.md> .
+<urn:markdown:doc:note.md#note-25> <https://ikigai-rs.dev/ns/md#fragment> "Heading" .
+<urn:markdown:doc:note.md#note-25> <https://ikigai-rs.dev/ns/md#label> "a label" .
+<urn:markdown:doc:note.md#note-25> <https://ikigai-rs.dev/ns/md#line> "3"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<urn:markdown:doc:note.md#note-25> <https://ikigai-rs.dev/ns/md#targetName> "A|B#C^D" .
+<urn:markdown:doc:note.md#note-55-body> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/ns/oa#TextualBody> .
+<urn:markdown:doc:note.md#note-55-body> <http://www.w3.org/1999/02/22-rdf-syntax-ns#value> "Name" .
+<urn:markdown:doc:note.md#note-55-fragment> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/ns/oa#FragmentSelector> .
+<urn:markdown:doc:note.md#note-55-fragment> <http://www.w3.org/1999/02/22-rdf-syntax-ns#value> "^part" .
+<urn:markdown:doc:note.md#note-55-reference> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/ns/oa#SpecificResource> .
+<urn:markdown:doc:note.md#note-55-reference> <http://www.w3.org/ns/oa#hasSelector> <urn:markdown:doc:note.md#note-55-fragment> .
+<urn:markdown:doc:note.md#note-55-reference> <http://www.w3.org/ns/oa#hasSource> <urn:markdown:doc:note.md#note-55-body> .
+<urn:markdown:doc:note.md#note-55> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/ns/oa#Annotation> .
+<urn:markdown:doc:note.md#note-55> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://ikigai-rs.dev/ns/md#Embed> .
+<urn:markdown:doc:note.md#note-55> <http://www.w3.org/ns/oa#hasBody> <urn:markdown:doc:note.md#note-55-reference> .
+<urn:markdown:doc:note.md#note-55> <http://www.w3.org/ns/oa#hasTarget> <urn:markdown:doc:note.md#b2> .
+<urn:markdown:doc:note.md#note-55> <http://www.w3.org/ns/oa#motivatedBy> <http://www.w3.org/ns/oa#linking> .
+<urn:markdown:doc:note.md#note-55> <https://ikigai-rs.dev/ns/md#block> <urn:markdown:doc:note.md#b2> .
+<urn:markdown:doc:note.md#note-55> <https://ikigai-rs.dev/ns/md#document> <urn:markdown:doc:note.md> .
+<urn:markdown:doc:note.md#note-55> <https://ikigai-rs.dev/ns/md#fragment> "^part" .
+<urn:markdown:doc:note.md#note-55> <https://ikigai-rs.dev/ns/md#line> "3"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<urn:markdown:doc:note.md#note-55> <https://ikigai-rs.dev/ns/md#targetName> "Name" .
+<urn:markdown:doc:note.md#note-76> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://ikigai-rs.dev/ns/md#Tag> .
+<urn:markdown:doc:note.md#note-76> <https://ikigai-rs.dev/ns/md#block> <urn:markdown:doc:note.md#b2> .
+<urn:markdown:doc:note.md#note-76> <https://ikigai-rs.dev/ns/md#document> <urn:markdown:doc:note.md> .
+<urn:markdown:doc:note.md#note-76> <https://ikigai-rs.dev/ns/md#line> "3"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<urn:markdown:doc:note.md#note-76> <https://ikigai-rs.dev/ns/md#value> "nested/tag" .
+<urn:markdown:doc:note.md> <http://purl.org/dc/terms/identifier> "note.md" .
+<urn:markdown:doc:note.md> <http://purl.org/dc/terms/subject> <urn:note:tag:name:nested%2Ftag> .
+<urn:markdown:doc:note.md> <http://purl.org/dc/terms/title> "Sample" .
+<urn:markdown:doc:note.md> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://purl.org/dc/dcmitype/Text> .
+<urn:markdown:doc:note.md> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://ikigai-rs.dev/ns/md#Document> .
+<urn:markdown:doc:note.md> <https://ikigai-rs.dev/ns/md#lineCount> "5"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<urn:markdown:doc:note.md> <https://ikigai-rs.dev/ns/md#path> "note.md" .
+<urn:markdown:doc:note.md> <https://ikigai-rs.dev/ns/md#source> <urn:test:doc0> .
+<urn:note:tag:name:nested%2Ftag> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2004/02/skos/core#Concept> .
+<urn:note:tag:name:nested%2Ftag> <http://www.w3.org/2004/02/skos/core#prefLabel> "nested/tag" .

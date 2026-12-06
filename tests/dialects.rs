@@ -1,5 +1,6 @@
-//! The dialect mappings: `mappings/lectern` (Lectern Markdown slide decks) and
-//! `mappings/mdbook` (an mdBook's source), with the course directives both share.
+//! The dialect mappings: `mappings/lectern` (Lectern Markdown slide decks),
+//! `mappings/mdbook` (an mdBook's source), and `mappings/note` (linked notes),
+//! with the course directives the first two share.
 //!
 //! Each fixture lifts to a pinned graph (`tests/fixtures/{dialect}/expected.nt`), each
 //! mapping is found by name in a config home, and the directives lift with their fields,
@@ -14,7 +15,7 @@ use std::sync::Arc;
 use common::*;
 use ikigai_markdown::lint::check_mapping;
 use ikigai_markdown::MappingHome;
-use oxigraph::model::{NamedOrBlankNode, QuadRef};
+use oxigraph::model::{NamedOrBlankNode, Quad, QuadRef};
 use oxigraph::store::Store;
 
 const LT: &str = "PREFIX lt: <https://ikigai-rs.dev/ns/lectern#>\n";
@@ -37,13 +38,17 @@ fn fixture(name: &str) -> Vec<(String, String)> {
 /// N-Triples. Structural nodes (`urn:markdown:doc:…`) are the generic lift's, pinned in
 /// `tests/lift.rs`; what is left is what the mapping wrote.
 fn domain(store: &Store) -> String {
+    sorted_triples(store, |q| match &q.subject {
+        NamedOrBlankNode::NamedNode(n) => !n.as_str().starts_with("urn:markdown:doc:"),
+        NamedOrBlankNode::BlankNode(_) => true,
+    })
+}
+
+fn sorted_triples(store: &Store, include: impl Fn(&Quad) -> bool) -> String {
     let mut lines: Vec<String> = store
         .iter()
         .map(|q| q.unwrap())
-        .filter(|q| match &q.subject {
-            NamedOrBlankNode::NamedNode(n) => !n.as_str().starts_with("urn:markdown:doc:"),
-            NamedOrBlankNode::BlankNode(_) => true,
-        })
+        .filter(include)
         .map(|q| {
             let q = QuadRef::from(&q);
             format!("{} {} {} .", q.subject, q.predicate, q.object)
@@ -105,6 +110,18 @@ fn the_mdbook_fixture_book_lifts_to_the_expected_graph() {
 }
 
 #[test]
+fn the_note_fixture_lifts_to_the_expected_graph() {
+    let store = load(&fixture("note"), &dialect("note"));
+    // The note mapping adds domain triples to structural subjects.
+    let graph = sorted_triples(&store, |_| true);
+    assert!(
+        !graph.contains("_:"),
+        "the lift wrote a blank node:\n{graph}"
+    );
+    pinned("note", &graph);
+}
+
+#[test]
 fn a_lift_is_the_same_graph_every_time() {
     let docs = fixture("lectern");
     assert_eq!(domain(&lectern(&docs)), domain(&lectern(&docs)));
@@ -113,8 +130,8 @@ fn a_lift_is_the_same_graph_every_time() {
 }
 
 #[test]
-fn both_mappings_check_clean() {
-    for name in ["lectern", "mdbook"] {
+fn all_mappings_check_clean() {
+    for name in ["lectern", "mdbook", "note"] {
         let text = check_mapping(&dialect(name), "urn:test:mapping").to_text();
         assert!(
             text.ends_with("  result: 0 errors, 0 warnings, 0 notes\n"),
@@ -128,21 +145,21 @@ fn both_mappings_check_clean() {
 #[test]
 fn each_mapping_is_found_by_name_and_lifts_like_the_file() {
     let scratch = Scratch::new("dialects");
-    scratch.install_dir("lectern", &dialect_dir("lectern"));
-    scratch.install_dir("mdbook", &dialect_dir("mdbook"));
+    let names = ["lectern", "mdbook", "note"];
+    for name in names {
+        scratch.install_dir(name, &dialect_dir(name));
+    }
     let home = Arc::new(MappingHome::new(Some(scratch.path().to_path_buf())));
-    for (name, by_file) in [
-        ("lectern", lectern(&fixture("lectern"))),
-        ("mdbook", mdbook(&fixture("mdbook"))),
-    ] {
+    for name in names {
+        let by_file = load(&fixture(name), &dialect(name));
         let by_name = load_in(
             mounted(&home),
             &fixture(name),
             &format!("urn:markdown:mapping:{name}"),
         );
-        let graph = domain(&by_name);
+        let graph = sorted_triples(&by_name, |_| true);
         assert!(graph.lines().count() > 20, "{name}: {graph}");
-        assert_eq!(graph, domain(&by_file), "{name}");
+        assert_eq!(graph, sorted_triples(&by_file, |_| true), "{name}");
     }
 }
 

@@ -21,9 +21,9 @@
 //! about** — no word of any project's vocabulary appears in it.
 //!
 //! **Stage 2, the mapping** ([`Mapping`]), is a resource. It carries a **lift
-//! profile** — data telling stage 1 which frontmatter keys are delimited lists and
-//! which regexes are citations — and one or more **SPARQL CONSTRUCTs** that read
-//! the structural graph and write the domain model. Three teams with three document
+//! profile** — data telling stage 1 which frontmatter keys are delimited lists,
+//! which regexes are citations, and which linked-note syntax to recognize — and
+//! one or more **SPARQL CONSTRUCTs** that read the structural graph and write the domain model. Three teams with three document
 //! conventions are three mapping files and zero lines of code.
 //!
 //! The profile exists because of one wall: SPARQL 1.1 cannot split a string into
@@ -92,7 +92,7 @@ pub use corpus::{
 pub use ikigai_store::{EvaluationBudget, TimeBudget};
 pub use lift::{lift, DocRef};
 pub use map::{apply, serialize};
-pub use mapping::{Citation, Mapping, Profile, Split};
+pub use mapping::{Citation, LinkedNotes, Mapping, Profile, Split};
 #[cfg(not(target_family = "wasm"))]
 pub use named::{
     mapping_endpoint, MappingEndpoint, MappingHome, FILE_PREFIX, FILE_TEMPLATE, MAPPING_ID,
@@ -350,7 +350,7 @@ impl Endpoint for LiftEndpoint {
                 ArgSpec::new("mapping")
                     .summary(
                         "the mapping resource: an IRI (its golden thread is kept) or Turtle by \
-                         value — one md:Mapping with md:split, md:citation and md:construct. \
+                         value — one md:Mapping with an optional lift profile and md:construct queries. \
                          urn:markdown:mapping:{name} names one installed in the config home. \
                          Omitted, only the structural graph is produced.",
                     )

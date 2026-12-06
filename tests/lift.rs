@@ -522,13 +522,16 @@ fn every_term_the_lift_writes_is_in_the_vocabulary() {
     let profile = Mapping::parse(
         r#"@prefix md: <https://ikigai-rs.dev/ns/md#> .
            <#m> a md:Mapping ; md:split [ md:key "list" ] ;
-             md:citation [ md:name "k" ; md:pattern "Key" ] ."#,
+             md:citation [ md:name "k" ; md:pattern "Key" ] ;
+             md:wikilink true ; md:tag true ; md:blockId true ; md:property true ; md:embed true ."#,
         "urn:test:m",
     )
     .unwrap()
     .profile;
     let mut text = SAMPLE.to_string();
-    text.push_str("\n![alt](img.png)\n");
+    text.push_str(
+        "\n![alt](img.png)\n\n[[Name#Heading|label]] ![[Name]] #tag ^address\n\nkey:: value\n",
+    );
     let mut terms = std::collections::BTreeSet::new();
     for q in lift(&text, &doc("s.md"), &profile) {
         terms.insert(q.predicate.as_str().to_string());
@@ -546,6 +549,11 @@ fn every_term_the_lift_writes_is_in_the_vocabulary() {
         "name",
         "pattern",
         "construct",
+        "wikilink",
+        "tag",
+        "blockId",
+        "property",
+        "embed",
     ] {
         terms.insert(format!("{}{t}", ikigai_markdown::MD));
     }
@@ -969,4 +977,486 @@ fn input_derived_identifiers_repeat_for_the_same_document() {
         };
         assert_eq!(run(), run());
     }
+}
+
+#[test]
+fn wikilink_profile_emits_a_literal_target() {
+    let mapping = Mapping::parse(
+        "@prefix md: <https://ikigai-rs.dev/ns/md#> . <#m> a md:Mapping ; md:wikilink true .",
+        "urn:ex:mapping",
+    )
+    .unwrap();
+    let graph = lift(
+        "See [[Name#Heading|label]].",
+        &doc("note.md"),
+        &mapping.profile,
+    );
+    assert_eq!(
+        ask(&graph, "SELECT ?name ?fragment ?label WHERE { ?link a md:Wikilink ; md:targetName ?name ; md:fragment ?fragment ; md:label ?label }"),
+        vec![vec!["Name", "Heading", "label"]]
+    );
+}
+
+const NOTE_MAPPING: &str = include_str!("../mappings/note/mapping.ttl");
+const NOTE: &str = "
+title:: Sample
+
+[[Name]] [[A\\|B\\#C^D#Heading|a label]] ![[Name#^part]] and (#nested/tag). ^here
+
+id:: there
+";
+
+fn linked_terms(graph: &[Quad]) -> Vec<Vec<String>> {
+    ask(
+        graph,
+        "SELECT DISTINCT ?term WHERE {
+           { ?node a ?term . VALUES ?term { md:Wikilink md:Embed md:Tag md:Property } }
+           UNION { ?block md:blockId ?id . BIND(md:blockId AS ?term) }
+         } ORDER BY ?term",
+    )
+}
+
+#[test]
+fn each_linked_note_switch_is_independent() {
+    for (switch, term) in [
+        ("wikilink", "Wikilink"),
+        ("tag", "Tag"),
+        ("blockId", "blockId"),
+        ("property", "Property"),
+        ("embed", "Embed"),
+    ] {
+        let mapping = Mapping::parse(
+            &format!(
+                "@prefix md: <https://ikigai-rs.dev/ns/md#> . <#m> a md:Mapping ; md:{switch} true ."
+            ),
+            "urn:ex:mapping",
+        ).unwrap();
+        assert_eq!(
+            linked_terms(&lift(NOTE, &doc("note.md"), &mapping.profile)),
+            vec![vec![format!("{}{}", ikigai_markdown::MD, term)]],
+            "{switch}",
+        );
+    }
+}
+
+#[test]
+fn linked_note_syntax_keeps_unresolved_names_and_block_ownership() {
+    let profile = Mapping::parse(NOTE_MAPPING, "urn:ex:mapping")
+        .unwrap()
+        .profile;
+    let doc = doc("note.md");
+    let graph = lift(NOTE, &doc, &profile);
+    assert_eq!(graph, lift(NOTE, &doc, &profile));
+    assert_eq!(linked_terms(&graph).len(), 5);
+    assert_eq!(
+        ask(
+            &graph,
+            "SELECT ?name ?fragment ?label WHERE {
+          ?a a md:Wikilink ; md:targetName ?name ; md:fragment ?fragment ; md:label ?label .
+          FILTER(isLiteral(?name))
+        }"
+        ),
+        vec![row(&["A|B#C^D", "Heading", "a label"])]
+    );
+    assert_eq!(
+        ask(
+            &graph,
+            "SELECT ?name WHERE {
+          ?a a md:Wikilink ; md:targetName ?name .
+          FILTER NOT EXISTS { ?a md:label|md:fragment ?optional }
+        }"
+        ),
+        vec![row(&["Name"])]
+    );
+    assert_eq!(ask(&graph,
+        "SELECT ?name ?fragment ?id ?line WHERE {
+          ?a a md:Embed ; md:targetName ?name ; md:fragment ?fragment ; md:block ?b ; md:line ?line .
+          ?b md:blockId ?id .
+        }"),
+        vec![row(&["Name", "^part", "here", "4"])]);
+    assert_eq!(
+        ask(
+            &graph,
+            "SELECT ?key ?value ?line WHERE {
+          ?p a md:Property ; md:key ?key ; md:value ?value ; md:line ?line ; md:block ?block .
+          ?block a md:Paragraph ; md:document <urn:markdown:doc:note.md> .
+        }"
+        ),
+        vec![row(&["title", "Sample", "2"])]
+    );
+    assert_eq!(ask(&graph,
+        "SELECT ?id ?line WHERE { ?b a md:Paragraph ; md:blockId ?id ; md:line ?line } ORDER BY ?line"),
+        vec![row(&["here", "4"]), row(&["there", "6"])]);
+}
+
+#[test]
+fn linked_notes_are_not_scanned_in_code_or_frontmatter() {
+    let profile = Mapping::parse(NOTE_MAPPING, "urn:ex:mapping")
+        .unwrap()
+        .profile;
+    let markdown = r#"---
+quoted: |
+  [[Name]] ![[Name]] #tag ^caret
+  key:: value
+  id:: identifier
+---
+
+~~~markdown
+[[Name]] ![[Name]] #tag ^caret
+key:: value
+id:: identifier
+~~~
+
+    [[Name]] ![[Name]] #tag ^caret
+    key:: value
+    id:: identifier
+
+> A multiline code span:
+> `[[Name]] ![[Name]] #tag ^caret
+key:: value
+id:: identifier`
+
+- `[[Name]] ![[Name]] #tag ^caret`
+
+  `key:: value`
+
+  `id:: identifier`
+"#;
+    for ending in ["\n", "\r\n", "\r"] {
+        let graph = lift(&markdown.replace('\n', ending), &doc("opaque.md"), &profile);
+        let terms = linked_terms(&graph);
+        assert!(terms.is_empty(), "{ending:?}: {terms:?}");
+    }
+}
+
+#[test]
+fn tags_survive_punctuation_but_not_urls_fragments_or_escapes() {
+    let profile = Mapping::parse(NOTE_MAPPING, "urn:ex:mapping")
+        .unwrap()
+        .profile;
+    let graph = lift(
+        r#"Tags: (#nested/tag), **#bold**, ‘#café’, [#label](#hidden).
+https://example.org/(#url) www.example.org/#www http://[::1]/(#ipv6)
+<https://example.org/#auto> note#suffix [[Name#fragment]] ![[Name#embed]]
+\#escaped \[[Hidden]] \![[Hidden]]"#,
+        &doc("tag.md"),
+        &profile,
+    );
+    assert_eq!(
+        ask(
+            &graph,
+            "SELECT ?tag WHERE { ?n a md:Tag ; md:value ?tag } ORDER BY ?tag"
+        ),
+        vec![
+            row(&["bold"]),
+            row(&["café"]),
+            row(&["label"]),
+            row(&["nested/tag"])
+        ],
+    );
+    assert_eq!(
+        ask(
+            &graph,
+            "SELECT ?name WHERE {
+           ?n a ?class ; md:targetName ?name .
+           VALUES ?class { md:Wikilink md:Embed }
+         }"
+        ),
+        vec![row(&["Name"]), row(&["Name"])]
+    );
+}
+
+#[test]
+fn loose_list_paragraphs_own_their_note_nodes_once() {
+    let profile = Mapping::parse(NOTE_MAPPING, "urn:ex:mapping")
+        .unwrap()
+        .profile;
+    let graph = lift(
+        "- `#skip` (#kept) ^item\n\n  key:: `#also-skip`\n",
+        &doc("list.md"),
+        &profile,
+    );
+    assert_eq!(
+        ask(
+            &graph,
+            "SELECT ?tag ?kind ?id WHERE {
+            ?n a md:Tag ; md:value ?tag ; md:block ?block .
+            ?block a ?kind ; md:blockId ?id
+          }"
+        ),
+        vec![row(&[
+            "kept",
+            &format!("{}Paragraph", ikigai_markdown::MD),
+            "item"
+        ])],
+    );
+    assert_eq!(
+        ask(
+            &graph,
+            "SELECT ?value WHERE { ?p a md:Property ; md:value ?value }"
+        ),
+        vec![row(&["`#also-skip`"])],
+    );
+}
+
+#[test]
+fn property_lines_belong_to_paragraphs_and_list_items() {
+    let profile = Mapping::parse(NOTE_MAPPING, "urn:ex:mapping")
+        .unwrap()
+        .profile;
+    let graph = lift(
+        "# not-heading:: value\n\n> first:: a\n> second:: b\n\n- third:: c\n\n| not-cell:: value |\n| --- |",
+        &doc("properties.md"),
+        &profile,
+    );
+    assert_eq!(
+        ask(
+            &graph,
+            "SELECT ?key ?value ?line WHERE {
+            ?p a md:Property ; md:key ?key ; md:value ?value ; md:line ?line
+          } ORDER BY ?line"
+        ),
+        vec![
+            row(&["first", "a", "3"]),
+            row(&["second", "b", "4"]),
+            row(&["third", "c", "6"])
+        ],
+    );
+}
+
+#[test]
+fn a_mapping_without_linked_note_switches_keeps_the_default_bytes() {
+    let doc = doc("note.md");
+    let expected = lift(NOTE, &doc, &Profile::default());
+    assert!(linked_terms(&expected).is_empty());
+    for switches in [
+        "",
+        "; md:wikilink false ; md:tag false ; md:blockId false ; md:property false ; md:embed false",
+    ] {
+        let mapping = Mapping::parse(
+            &format!("@prefix md: <https://ikigai-rs.dev/ns/md#> . <#m> a md:Mapping {switches} ."),
+            "urn:ex:mapping",
+        ).unwrap();
+        let actual = lift(NOTE, &doc, &mapping.profile);
+        assert_eq!(actual, expected);
+        assert_eq!(
+            ikigai_markdown::serialize(&actual, false).unwrap(),
+            ikigai_markdown::serialize(&expected, false).unwrap()
+        );
+    }
+}
+
+#[test]
+fn the_note_mapping_writes_pages_blocks_annotations_and_concepts() {
+    let mapping = Mapping::parse(NOTE_MAPPING, "urn:ex:mapping").unwrap();
+    let doc = doc("note.md");
+    let quads = lift(NOTE, &doc, &mapping.profile);
+    let mapped = ikigai_markdown::apply(&quads, &doc.iri, &mapping.constructs).unwrap();
+    assert_eq!(
+        ask(
+            &mapped,
+            "PREFIX dct: <http://purl.org/dc/terms/>
+         PREFIX dcmitype: <http://purl.org/dc/dcmitype/>
+         PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+         PREFIX oa: <http://www.w3.org/ns/oa#>
+         PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+         SELECT ?page ?title ?id ?tag ?form ?name ?fragment WHERE {
+            ?page a dcmitype:Text ; dct:title ?title ; dct:subject ?concept .
+            ?concept a skos:Concept ; skos:prefLabel ?tag .
+            ?block dct:isPartOf ?page ; dct:identifier ?id .
+            ?link a oa:Annotation ; oa:hasTarget ?block ; oa:hasBody ?reference .
+            ?block ?form ?reference .
+            VALUES ?form { dct:references dct:hasPart }
+            ?reference oa:hasSource ?body ; oa:hasSelector ?selector .
+            ?body a oa:TextualBody ; rdf:value ?name .
+            ?selector a oa:FragmentSelector ; rdf:value ?fragment .
+            FILTER(isLiteral(?name))
+         } ORDER BY ?form"
+        ),
+        vec![
+            row(&[
+                doc.iri.as_str(),
+                "Sample",
+                "here",
+                "nested/tag",
+                "http://purl.org/dc/terms/hasPart",
+                "Name",
+                "^part"
+            ]),
+            row(&[
+                doc.iri.as_str(),
+                "Sample",
+                "here",
+                "nested/tag",
+                "http://purl.org/dc/terms/references",
+                "A|B#C^D",
+                "Heading"
+            ]),
+        ]
+    );
+}
+
+#[test]
+fn properties_require_space_or_end_of_line_after_the_colons() {
+    let mapping = Mapping::parse(NOTE_MAPPING, "urn:ex:mapping").unwrap();
+    let graph = lift(
+        "std::fs::read opens a file.\n\na::b\n\nkey::value\n\nkey:: value\n\nempty::",
+        &doc("note.md"),
+        &mapping.profile,
+    );
+    assert_eq!(
+        ask(&graph, "SELECT ?key ?value WHERE { ?p a md:Property ; md:key ?key ; md:value ?value } ORDER BY ?key ?value"),
+        vec![row(&["empty", ""]), row(&["key", "value"])]
+    );
+}
+
+#[test]
+fn inline_html_attributes_are_not_tags() {
+    let graph = lift(
+        "Go <a href=\"#x\">here</a> with #visible",
+        &doc("note.md"),
+        &Mapping::parse(NOTE_MAPPING, "urn:ex:mapping")
+            .unwrap()
+            .profile,
+    );
+    assert_eq!(
+        ask(
+            &graph,
+            "SELECT ?tag WHERE { ?t a md:Tag ; md:value ?tag } ORDER BY ?tag"
+        ),
+        vec![row(&["visible"])]
+    );
+}
+
+#[test]
+fn a_caret_address_must_end_the_last_line_and_be_outside_code() {
+    let graph = lift(
+        "Earlier ^early\nThen words ^middle stay.\nLast ^yes\n\nEarlier ^early\nmore text here\n\nword^id\n\nTrailing code `^code`\n\nCode then address `literal` ^after",
+        &doc("note.md"),
+        &Mapping::parse(NOTE_MAPPING, "urn:ex:mapping").unwrap().profile,
+    );
+    assert_eq!(
+        ask(
+            &graph,
+            "SELECT ?id WHERE { ?b md:blockId ?id } ORDER BY ?id"
+        ),
+        vec![row(&["after"]), row(&["yes"])]
+    );
+}
+
+#[test]
+fn a_property_key_cannot_intersect_inline_code() {
+    let graph = lift(
+        "key::` not a property`\n\n`hidden`:: value\n\nvisible:: `code is allowed in the value`",
+        &doc("note.md"),
+        &Mapping::parse(NOTE_MAPPING, "urn:ex:mapping")
+            .unwrap()
+            .profile,
+    );
+    assert_eq!(
+        ask(
+            &graph,
+            "SELECT ?key ?value WHERE { ?p a md:Property ; md:key ?key ; md:value ?value }"
+        ),
+        vec![row(&["visible", "`code is allowed in the value`"])]
+    );
+}
+
+#[test]
+fn the_id_property_is_reserved_even_when_block_addresses_are_off() {
+    let mapping = Mapping::parse(
+        "@prefix md: <https://ikigai-rs.dev/ns/md#> . <#m> a md:Mapping ; md:property true .",
+        "urn:ex:mapping",
+    )
+    .unwrap();
+    assert!(linked_terms(&lift("id:: value", &doc("note.md"), &mapping.profile)).is_empty());
+}
+
+#[test]
+fn property_values_exclude_a_recognized_block_address() {
+    let profile = Mapping::parse(NOTE_MAPPING, "urn:ex:mapping")
+        .unwrap()
+        .profile;
+    let graph = lift("key:: v ^x\n\nempty:: ^empty", &doc("note.md"), &profile);
+    assert_eq!(
+        ask(
+            &graph,
+            "SELECT ?key ?value ?id WHERE {
+            ?p a md:Property ; md:key ?key ; md:value ?value ; md:block ?block .
+            ?block md:blockId ?id .
+        } ORDER BY ?key"
+        ),
+        vec![row(&["empty", "", "empty"]), row(&["key", "v", "x"])]
+    );
+}
+
+#[test]
+fn property_values_exclude_backslash_hard_breaks_but_keep_literal_backslashes() {
+    let profile = Mapping::parse(NOTE_MAPPING, "urn:ex:mapping")
+        .unwrap()
+        .profile;
+    for newline in ["\n", "\r\n", "\r"] {
+        let source = format!("hard:: v\\{newline}continuation{newline}{newline}literal:: v\\");
+        let graph = lift(&source, &doc("note.md"), &profile);
+        assert_eq!(
+            ask(&graph, "SELECT ?key ?value WHERE { ?p a md:Property ; md:key ?key ; md:value ?value } ORDER BY ?key"),
+            vec![row(&["hard", "v"]), row(&["literal", "v\\"])],
+            "{newline:?}"
+        );
+    }
+}
+
+#[test]
+fn earlier_backslash_breaks_before_a_property_are_skipped() {
+    let profile = Mapping::parse(NOTE_MAPPING, "urn:ex:mapping")
+        .unwrap()
+        .profile;
+    let graph = lift("`a\nb` x\\\nk:: v\\\nend", &doc("note.md"), &profile);
+    assert_eq!(
+        ask(
+            &graph,
+            "SELECT ?key ?value WHERE { ?p a md:Property ; md:key ?key ; md:value ?value }"
+        ),
+        vec![row(&["k", "v"])]
+    );
+}
+
+#[test]
+fn bracketed_references_omit_empty_fragments_and_labels() {
+    let profile = Mapping::parse(NOTE_MAPPING, "urn:ex:mapping")
+        .unwrap()
+        .profile;
+    let graph = lift(
+        "[[Name#]] [[Name|]] ![[Name# | ]]",
+        &doc("note.md"),
+        &profile,
+    );
+    assert_eq!(
+        ask(&graph, "SELECT ?name WHERE { ?n md:targetName ?name }"),
+        vec![row(&["Name"]); 3]
+    );
+    assert!(ask(
+        &graph,
+        "SELECT ?empty WHERE { { ?n md:fragment ?empty } UNION { ?n md:label ?empty } }"
+    )
+    .is_empty());
+}
+
+#[test]
+fn each_block_has_at_most_one_address_and_a_trailing_caret_wins() {
+    let profile = Mapping::parse(NOTE_MAPPING, "urn:ex:mapping")
+        .unwrap()
+        .profile;
+    let graph = lift(
+        "id:: one\nTrailing ^two\n\nid:: three\nid:: four\n\nid:: five ^six",
+        &doc("note.md"),
+        &profile,
+    );
+    assert_eq!(
+        ask(
+            &graph,
+            "SELECT ?id WHERE { ?block md:blockId ?id ; md:order ?order } ORDER BY ?order ?id"
+        ),
+        vec![row(&["two"]), row(&["three"]), row(&["six"])]
+    );
 }
