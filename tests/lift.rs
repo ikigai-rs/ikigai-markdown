@@ -1264,8 +1264,12 @@ fn the_note_mapping_writes_pages_blocks_annotations_and_concepts() {
             ?page a dcmitype:Text ; dct:title ?title ; dct:subject ?concept .
             ?concept a skos:Concept ; skos:prefLabel ?tag .
             ?block dct:isPartOf ?page ; dct:identifier ?id .
-            ?link a oa:Annotation ; oa:hasTarget ?block ; oa:hasBody ?body ; dct:type ?form .
-            ?body a oa:TextualBody ; rdf:value ?name ; dct:description ?fragment .
+            ?link a oa:Annotation ; oa:hasTarget ?block ; oa:hasBody ?reference .
+            ?block ?form ?reference .
+            VALUES ?form { dct:references dct:hasPart }
+            ?reference oa:hasSource ?body ; oa:hasSelector ?selector .
+            ?body a oa:TextualBody ; rdf:value ?name .
+            ?selector a oa:FragmentSelector ; rdf:value ?fragment .
             FILTER(isLiteral(?name))
          } ORDER BY ?form"
         ),
@@ -1275,7 +1279,7 @@ fn the_note_mapping_writes_pages_blocks_annotations_and_concepts() {
                 "Sample",
                 "here",
                 "nested/tag",
-                "embed",
+                "http://purl.org/dc/terms/hasPart",
                 "Name",
                 "^part"
             ]),
@@ -1284,10 +1288,160 @@ fn the_note_mapping_writes_pages_blocks_annotations_and_concepts() {
                 "Sample",
                 "here",
                 "nested/tag",
-                "link",
+                "http://purl.org/dc/terms/references",
                 "A|B#C^D",
                 "Heading"
             ]),
         ]
+    );
+}
+
+#[test]
+fn properties_require_space_or_end_of_line_after_the_colons() {
+    let mapping = Mapping::parse(NOTE_MAPPING, "urn:ex:mapping").unwrap();
+    let graph = lift(
+        "std::fs::read opens a file.\n\na::b\n\nkey::value\n\nkey:: value\n\nempty::",
+        &doc("note.md"),
+        &mapping.profile,
+    );
+    assert_eq!(
+        ask(&graph, "SELECT ?key ?value WHERE { ?p a md:Property ; md:key ?key ; md:value ?value } ORDER BY ?key ?value"),
+        vec![row(&["empty", ""]), row(&["key", "value"])]
+    );
+}
+
+#[test]
+fn inline_html_attributes_are_not_tags() {
+    let graph = lift(
+        "Go <a href=\"#x\">here</a> with #visible",
+        &doc("note.md"),
+        &Mapping::parse(NOTE_MAPPING, "urn:ex:mapping")
+            .unwrap()
+            .profile,
+    );
+    assert_eq!(
+        ask(
+            &graph,
+            "SELECT ?tag WHERE { ?t a md:Tag ; md:value ?tag } ORDER BY ?tag"
+        ),
+        vec![row(&["visible"])]
+    );
+}
+
+#[test]
+fn a_caret_address_must_end_the_last_line_and_be_outside_code() {
+    let graph = lift(
+        "Earlier ^early\nThen words ^middle stay.\nLast ^yes\n\nTrailing code `^code`\n\nCode then address `literal` ^after",
+        &doc("note.md"),
+        &Mapping::parse(NOTE_MAPPING, "urn:ex:mapping").unwrap().profile,
+    );
+    assert_eq!(
+        ask(
+            &graph,
+            "SELECT ?id WHERE { ?b md:blockId ?id } ORDER BY ?id"
+        ),
+        vec![row(&["after"]), row(&["yes"])]
+    );
+}
+
+#[test]
+fn a_property_key_cannot_intersect_inline_code() {
+    let graph = lift(
+        "key::` not a property`\n\n`hidden`:: value\n\nvisible:: `code is allowed in the value`",
+        &doc("note.md"),
+        &Mapping::parse(NOTE_MAPPING, "urn:ex:mapping")
+            .unwrap()
+            .profile,
+    );
+    assert_eq!(
+        ask(
+            &graph,
+            "SELECT ?key ?value WHERE { ?p a md:Property ; md:key ?key ; md:value ?value }"
+        ),
+        vec![row(&["visible", "`code is allowed in the value`"])]
+    );
+}
+
+#[test]
+fn the_id_property_is_reserved_even_when_block_addresses_are_off() {
+    let mapping = Mapping::parse(
+        "@prefix md: <https://ikigai-rs.dev/ns/md#> . <#m> a md:Mapping ; md:property true .",
+        "urn:ex:mapping",
+    )
+    .unwrap();
+    assert!(linked_terms(&lift("id:: value", &doc("note.md"), &mapping.profile)).is_empty());
+}
+
+#[test]
+fn property_values_exclude_a_recognized_block_address() {
+    let profile = Mapping::parse(NOTE_MAPPING, "urn:ex:mapping")
+        .unwrap()
+        .profile;
+    let graph = lift("key:: v ^x\n\nempty:: ^empty", &doc("note.md"), &profile);
+    assert_eq!(
+        ask(
+            &graph,
+            "SELECT ?key ?value ?id WHERE {
+            ?p a md:Property ; md:key ?key ; md:value ?value ; md:block ?block .
+            ?block md:blockId ?id .
+        } ORDER BY ?key"
+        ),
+        vec![row(&["empty", "", "empty"]), row(&["key", "v", "x"])]
+    );
+}
+
+#[test]
+fn property_values_exclude_backslash_hard_breaks_but_keep_literal_backslashes() {
+    let profile = Mapping::parse(NOTE_MAPPING, "urn:ex:mapping")
+        .unwrap()
+        .profile;
+    for newline in ["\n", "\r\n", "\r"] {
+        let source = format!("hard:: v\\{newline}continuation{newline}{newline}literal:: v\\");
+        let graph = lift(&source, &doc("note.md"), &profile);
+        assert_eq!(
+            ask(&graph, "SELECT ?key ?value WHERE { ?p a md:Property ; md:key ?key ; md:value ?value } ORDER BY ?key"),
+            vec![row(&["hard", "v"]), row(&["literal", "v\\"])],
+            "{newline:?}"
+        );
+    }
+}
+
+#[test]
+fn bracketed_references_omit_empty_fragments_and_labels() {
+    let profile = Mapping::parse(NOTE_MAPPING, "urn:ex:mapping")
+        .unwrap()
+        .profile;
+    let graph = lift(
+        "[[Name#]] [[Name|]] ![[Name# | ]]",
+        &doc("note.md"),
+        &profile,
+    );
+    assert_eq!(
+        ask(&graph, "SELECT ?name WHERE { ?n md:targetName ?name }"),
+        vec![row(&["Name"]); 3]
+    );
+    assert!(ask(
+        &graph,
+        "SELECT ?empty WHERE { { ?n md:fragment ?empty } UNION { ?n md:label ?empty } }"
+    )
+    .is_empty());
+}
+
+#[test]
+fn each_block_has_at_most_one_address_and_a_trailing_caret_wins() {
+    let profile = Mapping::parse(NOTE_MAPPING, "urn:ex:mapping")
+        .unwrap()
+        .profile;
+    let graph = lift(
+        "id:: one\nTrailing ^two\n\nid:: three\nid:: four\n\nid:: five ^six",
+        &doc("note.md"),
+        &profile,
+    );
+    assert_eq!(
+        ask(
+            &graph,
+            "SELECT ?id WHERE { ?block md:blockId ?id ; md:order ?order } ORDER BY ?order ?id"
+        ),
+        vec![row(&["two"]), row(&["three"]), row(&["six"])]
     );
 }

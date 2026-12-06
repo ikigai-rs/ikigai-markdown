@@ -4,8 +4,9 @@
 @prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
 
 # The structural vocabulary of a markdown document, served by ikigai-markdown at
-# urn:markdown:vocabulary. Every term names a CommonMark / GFM construct or a lift
-# profile operation; none names what a document is about.
+# urn:markdown:vocabulary. These terms describe CommonMark and GFM structure,
+# optional linked-note syntax, mapping profiles, and lint reports. None names
+# what a document is about.
 # ⚠ Not yet deployed at https://ikigai-rs.dev/ns/md.
 
 <https://ikigai-rs.dev/ns/md> a <http://www.w3.org/2002/07/owl#Ontology> ;
@@ -96,7 +97,7 @@ md:fenced a rdf:Property ; rdfs:label "fenced" ; rdfs:domain md:CodeBlock ; rdfs
 md:info a rdf:Property ; rdfs:label "info string" ; rdfs:domain md:CodeBlock ; rdfs:range xsd:string .
 md:href a rdf:Property ; rdfs:label "href" ; rdfs:range xsd:string .
 md:block a rdf:Property ; rdfs:label "block" ; rdfs:range md:Block ;
-    rdfs:comment "The innermost block a link or match falls in." .
+    rdfs:comment "The innermost block containing a link, match, or linked-note occurrence." .
 md:matchedBy a rdf:Property ; rdfs:label "matched by" ; rdfs:domain md:Match ; rdfs:range xsd:string ;
     rdfs:comment "The name of the citation pattern that produced a match." .
 

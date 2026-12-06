@@ -4,9 +4,12 @@
 
 - Added opt-in linked-note syntax for wikilinks, tags, block addresses, property
   lines, and embeds. The `note` example maps these to Dublin Core, SKOS, and Web
-  Annotation. The expectations report lists enabled terms. Existing mapping files
-  need no changes. Rust callers using an exhaustive `Profile` struct literal can
-  set `linked_notes: Default::default()` to keep the old behavior.
+  Annotation. The expectations report lists enabled terms, and mapping lint warns
+  when a construct reads linked-note structure that its profile will not emit.
+  Existing mapping files need no changes. Rust struct literals for `Profile` or
+  `lint::Expectations` without `..Default::default()` stop compiling unless they
+  initialize the new `linked_notes` field. Set it to `Default::default()` for the
+  old behavior.
 
 ## 0.7.0
 

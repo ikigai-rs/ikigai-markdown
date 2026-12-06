@@ -59,12 +59,18 @@ any target. Fenced code, inline code, and frontmatter are not scanned for this s
 
 Use `\|` and `\#` to put a literal pipe or hash in a target name. A caret in
 a name is literal. After a fragment separator, a leading caret is kept in
-`md:fragment`. Tags can contain letters, numbers, underscores, and hyphens,
-with slash-separated segments, and are not read from URL fragments. Block
-addresses use ASCII letters, digits, underscores, and hyphens. Property keys
-use letters, numbers, underscores, and hyphens. The key `id` is reserved for
-block addresses. Reference, tag, and property nodes identify their document,
-containing block, and source line with `md:document`, `md:block`, and `md:line`.
+`md:fragment`. Empty labels and fragments are omitted. Tags can contain letters,
+numbers, underscores, and hyphens, with slash-separated segments, and are not
+read from URL fragments. Block addresses use ASCII letters, digits, underscores,
+and hyphens. A block gets at most one address: a caret address at the end of its
+last line wins, otherwise the first valid `id:: value` wins.
+
+Property keys use letters, numbers, underscores, and hyphens. The double colon
+must be followed by whitespace or the end of the line. The key `id` is reserved
+for block addresses even when that switch is off. A property value excludes a
+recognized trailing block address and a backslash used to make a Markdown hard
+break. Reference, tag, and property nodes identify their document, containing
+block, and source line with `md:document`, `md:block`, and `md:line`.
 
 Three teams with three document conventions are three mapping files and zero lines of
 code. `urn:markdown:vocabulary` serves the `md:` terms.
@@ -283,7 +289,9 @@ Install `mappings/note/` as `note` or pass its `mapping.ttl` directly. It enable
 all five syntax switches and uses Dublin Core for pages and their blocks, SKOS
 concepts for tags, and Web Annotation for link and embed occurrences. Each
 annotation targets its source block and keeps the unresolved name in a textual
-body. A `title:: …` property titles the page.
+body, with a fragment selector when present. A block references a wikilink's
+destination and includes an embed's destination as a part, without resolving
+either to a page. A `title:: …` property titles the page.
 
 ## Dialect mappings: `lectern` and `mdbook`
 

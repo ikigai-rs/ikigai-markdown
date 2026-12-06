@@ -51,6 +51,9 @@ pub(super) fn scan(
         block: &block.node,
     };
     let mut opaque = block.opaque.iter().peekable();
+    let mut backslash_breaks = block.backslash_breaks.iter().copied().peekable();
+    let mut property_id = None;
+    let mut caret_id = None;
     let property_line = matches!(block.kind, Kind::Paragraph | Kind::ListItem);
     // The runs and opaque events of a frame are in source order. Walk them
     // together so a block with many inline code spans needs just one pass.
@@ -82,23 +85,39 @@ pub(super) fn scan(
             }
             scanner.inline(visible..end);
 
+            let mut property_end = end;
+            if options.block_id && i + 1 == block.raw.len() && next == run.end {
+                if let Some((caret, value)) = address(&source[cursor..end], last_hidden - cursor) {
+                    caret_id = Some(value);
+                    property_end = cursor + caret;
+                }
+            }
+
             // A property key (including its colons) must be visible. Its value
             // is a source literal and may quote inline code.
             if property_line && first_visible == cursor {
-                let line = &source[cursor..end];
+                while backslash_breaks
+                    .next_if(|&offset| offset < cursor)
+                    .is_some()
+                {}
+                if let Some(offset) = backslash_breaks.next_if(|&offset| offset < property_end) {
+                    property_end = offset;
+                }
+                let line = &source[cursor..property_end];
                 let mut content = line.trim_start();
                 // A continuation in a block quote can include the quote
                 // markers between the first and last inline event of a run.
                 while let Some(rest) = content.strip_prefix('>') {
                     content = rest.trim_start();
                 }
-                scanner.property(content, end - content.len(), first_hidden);
-            }
-            if options.block_id && i + 1 == block.raw.len() && next == run.end {
-                scanner.address(&source[cursor..end], cursor, last_hidden);
+                let address = scanner.property(content, property_end - content.len(), first_hidden);
+                property_id = property_id.or(address);
             }
             cursor = next;
         }
+    }
+    if let Some(value) = caret_id.or(property_id) {
+        scanner.out.text(block.node.clone(), "blockId", value);
     }
 }
 
@@ -154,49 +173,53 @@ impl Scanner<'_> {
         let node = self.node(start, if embed { "Embed" } else { "Wikilink" });
         self.out
             .text(node.clone(), "targetName", &unescape(name.trim()));
-        if let Some(fragment) = fragment {
-            self.out
-                .text(node.clone(), "fragment", &unescape(fragment.trim()));
+        if let Some(fragment) = fragment.map(str::trim).filter(|s| !s.is_empty()) {
+            self.out.text(node.clone(), "fragment", &unescape(fragment));
         }
-        if let Some(label) = label {
-            self.out.text(node, "label", &unescape(label.trim()));
+        if let Some(label) = label.map(str::trim).filter(|s| !s.is_empty()) {
+            self.out.text(node, "label", &unescape(label));
         }
     }
 
-    fn property(&mut self, text: &str, start: usize, first_hidden: usize) {
+    fn property<'s>(
+        &mut self,
+        text: &'s str,
+        start: usize,
+        first_hidden: usize,
+    ) -> Option<&'s str> {
         if !(self.options.block_id || self.options.property) {
-            return;
+            return None;
         }
-        let Some((key, value)) = text.split_once("::") else {
-            return;
-        };
-        if start + key.len() + 2 > first_hidden {
-            return;
-        }
-        let key = key.trim_end();
+        let (key, value) = property_parts(text, first_hidden.saturating_sub(start))?;
         let value = value.trim();
         if key == "id" {
-            if self.options.block_id && id(value) {
-                self.out.text(self.block.clone(), "blockId", value);
-            }
-        } else if self.options.property && KEY.is_match(key) {
+            return (self.options.block_id && id(value)).then_some(value);
+        }
+        if self.options.property && KEY.is_match(key) {
             let node = self.node(start, "Property");
             self.out.text(node.clone(), "key", key);
             self.out.text(node, "value", value);
         }
+        None
     }
+}
 
-    fn address(&mut self, text: &str, start: usize, last_hidden: usize) {
-        let Some((before, value)) = text.trim_end().rsplit_once('^') else {
-            return;
-        };
-        if start + before.len() >= last_hidden
-            && (before.is_empty() || before.ends_with(char::is_whitespace))
-            && id(value)
-        {
-            self.out.text(self.block.clone(), "blockId", value);
-        }
+fn address(text: &str, visible_suffix_start: usize) -> Option<(usize, &str)> {
+    let (before, value) = text.trim_end().rsplit_once('^')?;
+    (before.len() >= visible_suffix_start
+        && (before.is_empty() || before.ends_with(char::is_whitespace))
+        && id(value))
+    .then_some((before.len(), value))
+}
+
+/// The scanner supplies the visible prefix of the line in bytes. The property
+/// delimiter must be visible, even though the value can include opaque spans.
+fn property_parts(text: &str, visible_prefix: usize) -> Option<(&str, &str)> {
+    let (key, value) = text.split_once("::")?;
+    if key.len() + 2 > visible_prefix || value.starts_with(|c: char| !c.is_whitespace()) {
+        return None;
     }
+    Some((key.trim_end(), value))
 }
 
 fn tag_start(source: &str, offset: usize) -> bool {
@@ -242,4 +265,22 @@ fn unescape(text: &str) -> String {
         }
     }
     value
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{address, property_parts};
+
+    #[test]
+    fn a_caret_address_cannot_begin_in_an_opaque_suffix() {
+        assert_eq!(address("text ^id", 8), None);
+        assert_eq!(address("text ^id", 5), Some((5, "id")));
+    }
+
+    #[test]
+    fn a_property_cannot_begin_in_visible_text_and_finish_its_key_in_an_opaque_span() {
+        assert_eq!(property_parts("key:: value", 2), None);
+        assert_eq!(property_parts("key:: value", 4), None);
+        assert_eq!(property_parts("key:: value", 5), Some(("key", " value")));
+    }
 }

@@ -4,6 +4,7 @@
 //! and GFM constructs — frontmatter, headings, paragraphs, lists, links, code,
 //! tables, HTML blocks — and applies the operations a [`Profile`] asks for by name.
 //! The optional linked-note profile adds syntax, not a document vocabulary.
+//! A branch here that recognizes one project's convention is a bug.
 //!
 //! ## The graph
 //!
@@ -272,6 +273,8 @@ struct Frame {
     run: Option<(usize, usize)>,
     /// Inline code and markup that the linked-note scanner must not read.
     opaque: Vec<Range<usize>>,
+    /// Offsets of parser-recognized backslash hard breaks, for property values.
+    backslash_breaks: Vec<usize>,
     /// For a table row: the next cell's column.
     next_column: i64,
     /// For a table: the alignment of each column, shared by all its rows.
@@ -473,6 +476,7 @@ fn structure(
                         run: None,
                         next_column: 0,
                         opaque: Vec::new(),
+                        backslash_breaks: Vec::new(),
                         alignments: match &tag {
                             Tag::Table(alignments) => alignments.clone(),
                             _ => Vec::new(),
@@ -598,6 +602,14 @@ fn structure(
                 inline(&mut stack, range);
             }
             Event::SoftBreak | Event::HardBreak => {
+                if (profile.linked_notes.property || profile.linked_notes.block_id)
+                    && matches!(event, Event::HardBreak)
+                    && markdown.as_bytes().get(range.start) == Some(&b'\\')
+                {
+                    if let Some(frame) = stack.last_mut() {
+                        frame.backslash_breaks.push(range.start);
+                    }
+                }
                 let separator = if stack.last().is_some_and(|f| f.kind == Kind::CodeBlock) {
                     "\n"
                 } else {

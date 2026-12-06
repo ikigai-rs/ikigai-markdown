@@ -1,6 +1,23 @@
+# Linked notes: pages and their blocks, link and embed occurrences with unresolved
+# destination names, and a shared SKOS concept for each tag name.
+#
+# Install by copying this directory to <config home>/markdown/mappings/note/.
+# Lift each note with mapping=urn:markdown:mapping:note and its path in the collection.
+
 @prefix md: <https://ikigai-rs.dev/ns/md#> .
 
-<urn:markdown:mapping:note> a md:Mapping ;
+@prefix dct: <http://purl.org/dc/terms/> .
+@prefix dcmitype: <http://purl.org/dc/dcmitype/> .
+@prefix oa: <http://www.w3.org/ns/oa#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix shape: <urn:markdown:mapping:note:shape:> .
+
+<urn:markdown:mapping:note:mapping> a md:Mapping ;
+    md:shape shape:text, shape:annotation, shape:reference,
+             shape:name, shape:fragment, shape:tag ;
     md:wikilink true ;
     md:tag true ;
     md:blockId true ;
@@ -12,7 +29,7 @@
         PREFIX dcmitype: <http://purl.org/dc/dcmitype/>
         CONSTRUCT {
             ?page a dcmitype:Text ; dct:identifier ?path ; dct:title ?title .
-            ?block dct:isPartOf ?page ; dct:description ?text ; dct:identifier ?id .
+            ?block a dcmitype:Text ; dct:isPartOf ?page ; dct:description ?text ; dct:identifier ?id .
         }
         WHERE {
             ?page a md:Document ; md:path ?path .
@@ -34,15 +51,21 @@
         PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
         CONSTRUCT {
             ?link a oa:Annotation ; oa:motivatedBy oa:linking ;
-                  oa:hasTarget ?block ; oa:hasBody ?body ; dct:type ?form .
-            ?body a oa:TextualBody ; rdf:value ?name ;
-                  dct:title ?label ; dct:description ?fragment .
+                  oa:hasTarget ?block ; oa:hasBody ?reference .
+            ?block ?relationship ?reference .
+            ?reference a oa:SpecificResource ; oa:hasSource ?body ; oa:hasSelector ?selector .
+            ?body a oa:TextualBody ; rdf:value ?name ; dct:title ?label .
+            ?selector a oa:FragmentSelector ; rdf:value ?fragment .
         }
         WHERE {
-            VALUES (?class ?form) { (md:Wikilink "link") (md:Embed "embed") }
+            VALUES (?class ?relationship) { (md:Wikilink dct:references) (md:Embed dct:hasPart) }
             ?link a ?class ; md:block ?block ; md:targetName ?name .
             OPTIONAL { ?link md:label ?label }
-            OPTIONAL { ?link md:fragment ?fragment }
+            OPTIONAL {
+                ?link md:fragment ?fragment .
+                BIND(IRI(CONCAT(STR(?link), "-fragment")) AS ?selector)
+            }
+            BIND(IRI(CONCAT(STR(?link), "-reference")) AS ?reference)
             BIND(IRI(CONCAT(STR(?link), "-body")) AS ?body)
         }
     """ ;
@@ -56,6 +79,34 @@
         }
         WHERE {
             ?tag a md:Tag ; md:document ?page ; md:value ?name .
-            BIND(IRI(CONCAT("urn:markdown:note:tag:", ENCODE_FOR_URI(?name))) AS ?concept)
+            BIND(IRI(CONCAT("urn:note:tag:name:", ENCODE_FOR_URI(?name))) AS ?concept)
         }
     """ .
+
+shape:text a sh:NodeShape ; sh:targetClass dcmitype:Text ;
+    sh:property [ sh:path dct:identifier ; sh:maxCount 1 ; sh:datatype xsd:string ],
+                [ sh:path dct:title ; sh:datatype xsd:string ],
+                [ sh:path dct:subject ; sh:class skos:Concept ],
+                [ sh:path dct:isPartOf ; sh:class dcmitype:Text ],
+                [ sh:path dct:description ; sh:datatype xsd:string ],
+                [ sh:path dct:references ; sh:class oa:SpecificResource ],
+                [ sh:path dct:hasPart ; sh:class oa:SpecificResource ] .
+
+shape:annotation a sh:NodeShape ; sh:targetClass oa:Annotation ;
+    sh:property [ sh:path oa:motivatedBy ; sh:minCount 1 ; sh:maxCount 1 ; sh:in (oa:linking) ],
+                [ sh:path oa:hasTarget ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ],
+                [ sh:path oa:hasBody ; sh:minCount 1 ; sh:maxCount 1 ; sh:class oa:SpecificResource ] .
+
+shape:reference a sh:NodeShape ; sh:targetClass oa:SpecificResource ;
+    sh:property [ sh:path oa:hasSource ; sh:minCount 1 ; sh:maxCount 1 ; sh:class oa:TextualBody ],
+                [ sh:path oa:hasSelector ; sh:maxCount 1 ; sh:class oa:FragmentSelector ] .
+
+shape:name a sh:NodeShape ; sh:targetClass oa:TextualBody ;
+    sh:property [ sh:path rdf:value ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ],
+                [ sh:path dct:title ; sh:maxCount 1 ; sh:datatype xsd:string ] .
+
+shape:fragment a sh:NodeShape ; sh:targetClass oa:FragmentSelector ;
+    sh:property [ sh:path rdf:value ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] .
+
+shape:tag a sh:NodeShape ; sh:targetClass skos:Concept ;
+    sh:property [ sh:path skos:prefLabel ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] .

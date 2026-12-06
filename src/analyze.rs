@@ -16,7 +16,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use spargebra::algebra::{Expression, Function, GraphPattern};
+use spargebra::algebra::{Expression, Function, GraphPattern, PropertyPathExpression};
 use spargebra::term::{GroundTerm, Literal, NamedNodePattern, TermPattern, TriplePattern};
 use spargebra::Query;
 
@@ -125,6 +125,8 @@ pub struct ConstructFacts {
     pub produces: Produces,
     /// It reads `md:matchedBy` into a variable, so it may read citations of any name.
     pub reads_any_citation: bool,
+    /// A structural term read and the switches that can supply it.
+    pub(crate) linked_note_reads: BTreeSet<(&'static str, &'static [&'static str])>,
 }
 
 /// Read construct `index` (1-based) of a mapping. Its text is caller text: the bounds the
@@ -177,6 +179,7 @@ type Rows<'q> = &'q [Vec<Option<GroundTerm>>];
 #[derive(Default)]
 struct Walk<'q> {
     triples: Vec<&'q TriplePattern>,
+    paths: Vec<&'q PropertyPathExpression>,
     extends: Vec<(&'q str, &'q Expression)>,
     expressions: Vec<&'q Expression>,
     values: Vec<(Vec<&'q str>, Rows<'q>)>,
@@ -186,6 +189,7 @@ impl<'q> Walk<'q> {
     fn pattern(&mut self, p: &'q GraphPattern) {
         match p {
             GraphPattern::Bgp { patterns } => self.triples.extend(patterns.iter()),
+            GraphPattern::Path { path, .. } => self.paths.push(path),
             GraphPattern::Join { left, right }
             | GraphPattern::Union { left, right }
             | GraphPattern::Minus { left, right } => {
@@ -231,8 +235,7 @@ impl<'q> Walk<'q> {
             | GraphPattern::Reduced { inner }
             | GraphPattern::Slice { inner, .. }
             | GraphPattern::Group { inner, .. } => self.pattern(inner),
-            // A property path names no literal this reading tracks, and a lateral join (a
-            // feature-gated variant) is not read: what it compares is not reported.
+            // A lateral join (a feature-gated variant) is not read.
             #[allow(unreachable_patterns)] // which variants exist depends on spargebra's features
             _ => {}
         }
@@ -345,6 +348,7 @@ fn key(t: &TermPattern) -> Option<String> {
     match t {
         TermPattern::Variable(v) => Some(format!("?{}", v.as_str())),
         TermPattern::BlankNode(b) => Some(format!("_:{}", b.as_str())),
+        TermPattern::NamedNode(n) => Some(format!("<{}>", n.as_str())),
         _ => None,
     }
 }
@@ -388,11 +392,22 @@ fn read_construct(template: &[TriplePattern], pattern: &GraphPattern) -> Constru
         let subject_role = match local {
             Some("matchedBy") => Some("Match"),
             Some("path" | "field" | "frontmatter" | "lineCount") => Some("Document"),
-            Some("key") => Some("Field"),
             _ => None,
         };
         if let Some(role) = subject_role {
             roles.entry(s).or_default().insert(role);
+        }
+    }
+    // An untyped md:key was historically treated as a frontmatter field.
+    // Keep that inference except where the subject is explicitly a property.
+    for t in &walk.triples {
+        if md_local(&t.predicate) == Some("key") {
+            if let Some(s) = key(&t.subject) {
+                let role = roles.entry(s).or_default();
+                if !role.contains("Property") {
+                    role.insert("Field");
+                }
+            }
         }
     }
     let role_of = |k: &str| -> String {
@@ -549,14 +564,81 @@ fn read_construct(template: &[TriplePattern], pattern: &GraphPattern) -> Constru
         expects,
         produces: produces(template, &iri_constants),
         reads_any_citation,
+        linked_note_reads: linked_note_reads(&walk, &iri_constants),
     }
+}
+
+fn linked_note_reads(
+    walk: &Walk<'_>,
+    iri_constants: &BTreeMap<String, BTreeSet<String>>,
+) -> BTreeSet<(&'static str, &'static [&'static str])> {
+    let mut reads = BTreeSet::new();
+    let mut predicate = |iri: &str| {
+        let (term, switches): (_, &[_]) = match iri.strip_prefix(MD) {
+            Some("blockId") => ("blockId", &["blockId"]),
+            Some("targetName") => ("targetName", &["wikilink", "embed"]),
+            Some("label") => ("label", &["wikilink", "embed"]),
+            Some("fragment") => ("fragment", &["wikilink", "embed"]),
+            // md:key and md:value also appear without a linked-note profile.
+            _ => return,
+        };
+        reads.insert((term, switches));
+    };
+    for t in &walk.triples {
+        match &t.predicate {
+            NamedNodePattern::NamedNode(p) => predicate(p.as_str()),
+            NamedNodePattern::Variable(p) => {
+                for value in iri_constants.get(p.as_str()).into_iter().flatten() {
+                    predicate(value);
+                }
+            }
+        }
+    }
+    let mut paths = walk.paths.clone();
+    while let Some(path) = paths.pop() {
+        use PropertyPathExpression::*;
+        match path {
+            NamedNode(p) => predicate(p.as_str()),
+            Reverse(p) | ZeroOrMore(p) | OneOrMore(p) | ZeroOrOne(p) => paths.push(p),
+            Sequence(a, b) | Alternative(a, b) => {
+                paths.push(a);
+                paths.push(b);
+            }
+            NegatedPropertySet(_) => {}
+        }
+    }
+
+    let mut class = |iri: &str| {
+        let (term, switches): (_, &[_]) = match iri.strip_prefix(MD) {
+            Some("Wikilink") => ("Wikilink", &["wikilink"]),
+            Some("Embed") => ("Embed", &["embed"]),
+            Some("Tag") => ("Tag", &["tag"]),
+            Some("Property") => ("Property", &["property"]),
+            _ => return,
+        };
+        reads.insert((term, switches));
+    };
+    for t in &walk.triples {
+        if matches!(&t.predicate, NamedNodePattern::NamedNode(p) if p.as_str() == RDF_TYPE) {
+            match &t.object {
+                TermPattern::NamedNode(c) => class(c.as_str()),
+                TermPattern::Variable(c) => {
+                    for value in iri_constants.get(c.as_str()).into_iter().flatten() {
+                        class(value);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    reads
 }
 
 fn expect(o: &Origin, l: &Literal, how: How) -> Expect {
     let value = l.value().to_string();
     let heading = o.role.split('/').any(|r| r == "Heading");
     let kind = match (o.predicate.as_str(), o.computed) {
-        ("key", false) => ExpectKind::FrontmatterKey,
+        ("key", false) if !o.role.split('/').any(|r| r == "Property") => ExpectKind::FrontmatterKey,
         ("path", false) => ExpectKind::Path,
         ("matchedBy", false) => ExpectKind::CitationName,
         ("text", false) if heading => ExpectKind::Heading,

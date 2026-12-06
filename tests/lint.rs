@@ -961,18 +961,16 @@ fn a_corpus_past_the_callers_time_budget_is_refused() {
 fn expects_reports_enabled_linked_note_terms_as_text_and_turtle() {
     let mapping = "@prefix md: <https://ikigai-rs.dev/ns/md#> .
         <urn:mapping> a md:Mapping ;
-          md:tag false ; md:wikilink true ; md:blockId true ; md:embed true .";
+          md:tag true ; md:wikilink true ; md:blockId true ; md:property true ; md:embed true .";
     let k = kernel(&[], mapping, None);
     let endpoint = ikigai_markdown::LINT_EXPECTS_IRI;
     let text = call(&k, endpoint, &[("mapping", MAPPING_IRI)]).unwrap();
     assert!(
         text.contains(
-            "\nLinked-note syntax (the lift profile)\n  md:wikilink\n  md:blockId\n  md:embed\n"
+            "\nLinked-note syntax (the lift profile)\n  md:wikilink\n  md:tag\n  md:blockId\n  md:property\n  md:embed\n"
         ),
         "{text}"
     );
-    assert!(!text.contains("md:tag"), "{text}");
-    assert!(!text.contains("md:property"), "{text}");
     let ttl = call(
         &k,
         endpoint,
@@ -989,7 +987,8 @@ fn expects_reports_enabled_linked_note_terms_as_text_and_turtle() {
             "PREFIX md: <https://ikigai-rs.dev/ns/md#>
             SELECT ?term WHERE { ?r a md:LintReport ; md:expects ?term } ORDER BY ?term"
         ),
-        ["blockId", "embed", "wikilink"].map(|s| vec![format!("{}{s}", ikigai_markdown::MD)]),
+        ["blockId", "embed", "property", "tag", "wikilink"]
+            .map(|s| vec![format!("{}{s}", ikigai_markdown::MD)]),
     );
 }
 
@@ -1010,4 +1009,114 @@ fn mapping_lint_names_invalid_linked_note_switches() {
         );
     }
     assert!(ikigai_markdown::Mapping::parse(mapping, MAPPING_IRI).is_err());
+}
+
+#[test]
+fn note_expects_a_property_key_not_a_frontmatter_key() {
+    let report = ikigai_markdown::lint::expectations(
+        include_str!("../mappings/note/mapping.ttl"),
+        MAPPING_IRI,
+    )
+    .unwrap();
+    let text = report.to_text();
+    assert!(!text.contains("\nFrontmatter keys\n"), "{text}");
+    assert!(
+        text.contains("md:key of md:Property  title  equals  (construct 1)"),
+        "{text}"
+    );
+
+    let store = oxigraph::store::Store::new().unwrap();
+    for quad in
+        RdfParser::from_format(RdfFormat::Turtle).for_slice(report.to_turtle().unwrap().as_bytes())
+    {
+        store.insert(&quad.unwrap()).unwrap();
+    }
+    assert_eq!(
+        select(
+            &store,
+            "PREFIX md: <https://ikigai-rs.dev/ns/md#>
+            SELECT ?kind ?on WHERE { ?e a md:Expectation ; md:value \"title\" ; md:kind ?kind .
+                                     OPTIONAL { ?e md:on ?on } }"
+        ),
+        vec![vec!["value".to_owned(), "md:key of md:Property".to_owned()]]
+    );
+}
+
+#[test]
+fn constructs_reading_disabled_linked_note_syntax_warn() {
+    for (pattern, switches, term) in [
+        ("?s a md:Wikilink", "md:wikilink true", "Wikilink"),
+        ("?s a md:Tag", "md:tag true", "Tag"),
+        (
+            "?s a md:Property ; md:key \"title\"",
+            "md:property true",
+            "Property",
+        ),
+        ("?s a md:Embed", "md:embed true", "Embed"),
+        ("?s md:blockId ?id", "md:blockId true", "blockId"),
+        ("?s md:targetName ?name", "md:embed true", "targetName"),
+        ("?s md:label ?label", "md:wikilink true", "label"),
+        ("?s md:fragment ?fragment", "md:embed true", "fragment"),
+        ("?s md:block/md:blockId ?id", "md:blockId true", "blockId"),
+        ("VALUES ?class { md:Tag } ?s a ?class", "md:tag true", "Tag"),
+    ] {
+        let mapping = |profile: &str| {
+            format!(
+                "@prefix md: <https://ikigai-rs.dev/ns/md#> .
+             <urn:mapping> a md:Mapping ; {profile}
+             md:construct \"\"\"PREFIX md: <https://ikigai-rs.dev/ns/md#>
+             CONSTRUCT {{ ?s <urn:ex:p> 1 }} WHERE {{ {pattern} }}\"\"\" ."
+            )
+        };
+        let report = check_mapping(&mapping(""), MAPPING_IRI);
+        let warnings: Vec<_> = report
+            .findings
+            .iter()
+            .filter(|f| f.code == "linked-note-disabled")
+            .collect();
+        assert_eq!(warnings.len(), 1, "{pattern}: {report:?}");
+        assert_eq!(warnings[0].severity, Severity::Warning);
+        assert!(
+            warnings[0].message.contains(&format!("md:{term}")),
+            "{warnings:?}"
+        );
+        assert!(
+            !check_mapping(&mapping(&format!("{switches} ;")), MAPPING_IRI)
+                .findings
+                .iter()
+                .any(|f| f.code == "linked-note-disabled"),
+            "{pattern} with {switches}"
+        );
+    }
+}
+
+#[test]
+fn reading_a_property_does_not_count_as_reading_or_splitting_frontmatter() {
+    let note = include_str!("../mappings/note/mapping.ttl");
+    let text = check(
+        &[("note.md".to_owned(), "title:: A note".to_owned())],
+        &[(
+            "note.md".to_owned(),
+            "---\ntitle: YAML title\n---\n\ntitle:: A note".to_owned(),
+        )],
+        note,
+        &[],
+    );
+    assert!(
+        text.contains("key-unknown  frontmatter key `title`"),
+        "{text}"
+    );
+
+    let with_split = format!(
+        "{note}\n<urn:markdown:mapping:note:mapping> md:split <#split> .
+         <#split> md:key \"title\" ; md:delimiter \",\" ."
+    );
+    let report = check_mapping(&with_split, MAPPING_IRI);
+    assert!(
+        report
+            .findings
+            .iter()
+            .any(|f| f.code == "split-unread" && f.message.contains("md:split `title`")),
+        "{report:?}"
+    );
 }

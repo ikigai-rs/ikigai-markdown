@@ -453,6 +453,7 @@ fn mapping_findings(read: &Read) -> Vec<Finding> {
         }
     }
 
+    let enabled: BTreeSet<_> = profile.linked_notes.enabled().collect();
     let mut names_read: BTreeMap<String, BTreeSet<usize>> = BTreeMap::new();
     let mut keys_read: BTreeSet<String> = BTreeSet::new();
     let reads_any = read.constructs.iter().any(|c| c.reads_any_citation);
@@ -472,6 +473,23 @@ fn mapping_findings(read: &Read) -> Vec<Finding> {
                     short(p)
                 ),
             );
+        }
+        for (term, switches) in &c.linked_note_reads {
+            if !switches.iter().any(|switch| enabled.contains(switch)) {
+                let enable = switches
+                    .iter()
+                    .map(|switch| format!("md:{switch} true"))
+                    .collect::<Vec<_>>()
+                    .join(" or ");
+                push(
+                    Severity::Warning,
+                    "linked-note-disabled",
+                    format!(
+                        "construct {} reads md:{term}, which the lift does not emit without {enable}",
+                        c.index
+                    ),
+                );
+            }
         }
         for e in &c.expects {
             match e.kind {
