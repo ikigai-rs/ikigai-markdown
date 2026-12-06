@@ -398,14 +398,15 @@ pub fn check_mapping(turtle: &str, base: &str) -> Report {
         }
     };
     let profile = &read.raw.profile;
-    report.line(
-        "profile",
-        format!(
-            "{} split(s), {} citation pattern(s)",
-            profile.splits.len(),
-            profile.citations.len()
-        ),
+    let mut profile_summary = format!(
+        "{} split(s), {} citation pattern(s)",
+        profile.splits.len(),
+        profile.citations.len()
     );
+    for term in profile.linked_notes.enabled() {
+        profile_summary.push_str(&format!(", md:{term}"));
+    }
+    report.line("profile", profile_summary);
     report.line("constructs", read.constructs.len().to_string());
     report.findings.extend(mapping_findings(&read));
     report.abbreviate(&read.raw.prefixes);
@@ -645,6 +646,8 @@ pub struct Expectations {
     pub splits: Vec<(String, String)>,
     /// Citation patterns: (name, Rust regex).
     pub citations: Vec<(String, String)>,
+    /// Enabled linked-note profile terms (local names in the `md:` namespace).
+    pub linked_notes: Vec<&'static str>,
     /// Every literal the constructs compare a document's text with, and which constructs.
     pub expects: BTreeMap<Expect, BTreeSet<usize>>,
     /// Predicates the constructs write.
@@ -696,6 +699,7 @@ pub(crate) fn expectations_of(read: &Read, base: &str) -> Expectations {
         .iter()
         .map(|c| (c.name.clone(), c.pattern.as_str().to_string()))
         .collect();
+    out.linked_notes = profile.linked_notes.enabled().collect();
     for c in &read.constructs {
         if let Some(problem) = &c.problem {
             out.unreadable.push(problem.clone());
@@ -858,6 +862,14 @@ impl Expectations {
         );
         section(
             &mut out,
+            "Linked-note syntax (the lift profile)",
+            self.linked_notes
+                .iter()
+                .map(|term| format!("md:{term}"))
+                .collect(),
+        );
+        section(
+            &mut out,
             "Other values the constructs compare with a document's text",
             rows(self.of(ExpectKind::Value), true),
         );
@@ -898,7 +910,7 @@ impl Expectations {
     }
 
     /// The Turtle face: one `md:Expectation` per literal, named by a digest of what it
-    /// says, plus the profile's splits and citations as they appear in the mapping.
+    /// says, plus the profile's splits, citations and enabled linked-note terms.
     pub fn to_turtle(&self) -> Result<String, String> {
         let root = node(&format!(
             "urn:markdown:lint:expects:{}",
@@ -985,6 +997,9 @@ impl Expectations {
                 md("pattern"),
                 Literal::from(pattern.as_str()),
             ));
+        }
+        for term in &self.linked_notes {
+            triples.push(Triple::new(root.clone(), md("expects"), md(term)));
         }
         turtle(triples)
     }

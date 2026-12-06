@@ -2,9 +2,8 @@
 //!
 //! ★ This file must not know what any document is ABOUT. It recognizes CommonMark
 //! and GFM constructs — frontmatter, headings, paragraphs, lists, links, code,
-//! tables, HTML blocks — and applies the two operations a [`Profile`] asks for by
-//! name (split a frontmatter key, scan for a pattern). A branch here that recognizes
-//! one project's convention is a bug: that belongs in the mapping.
+//! tables, HTML blocks — and applies the operations a [`Profile`] asks for by name.
+//! The optional linked-note profile adds syntax, not a document vocabulary.
 //!
 //! ## The graph
 //!
@@ -31,11 +30,19 @@
 //! - `md:Match` (profile citations): `md:matchedBy` (the citation's name), `md:text`,
 //!   `md:value` (the named group `v`, else group 1, else the whole match), `md:line`,
 //!   `md:block`?, `md:section`?, `md:document`.
+//! - Linked notes (opt-in): `md:Wikilink` and `md:Embed` have a literal
+//!   `md:targetName`, optional `md:label` and `md:fragment`. `md:Tag` has
+//!   `md:value`, and `md:Property` has `md:key` and `md:value`. Each has
+//!   `md:document`, `md:block`, and `md:line`. An address is a literal
+//!   `md:blockId` directly on its block.
 
-use std::collections::HashMap;
+#[path = "linked_notes.rs"]
+mod linked_notes;
+
+use std::{collections::HashMap, ops::Range};
 
 use oxigraph::model::{GraphName, Literal, NamedNode, NamedOrBlankNode, Quad, Term};
-use pulldown_cmark::{Alignment, CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{Alignment, CodeBlockKind, Event, LinkType, Options, Parser, Tag, TagEnd};
 use yaml_rust2::parser::{Event as YamlEvent, MarkedEventReceiver, Parser as YamlParser};
 use yaml_rust2::scanner::{Marker, ScanError};
 
@@ -246,15 +253,25 @@ impl Kind {
     }
 }
 
+struct RawRun {
+    start: usize,
+    end: usize,
+    // A loose list item repeats its paragraphs' raw text for the base lift.
+    // Linked-note syntax belongs to the paragraph that actually contains it.
+    own: bool,
+}
+
 struct Frame {
     kind: Kind,
     node: NamedNode,
     start: usize,
     text: String,
     /// Source ranges of this block's OWN inline content.
-    raw: Vec<(usize, usize)>,
+    raw: Vec<RawRun>,
     /// The inline run currently open directly in this frame.
     run: Option<(usize, usize)>,
+    /// Inline code and markup that the linked-note scanner must not read.
+    opaque: Vec<Range<usize>>,
     /// For a table row: the next cell's column.
     next_column: i64,
     /// For a table: the alignment of each column, shared by all its rows.
@@ -263,8 +280,12 @@ struct Frame {
 
 impl Frame {
     fn flush_run(&mut self) {
-        if let Some(run) = self.run.take() {
-            self.raw.push(run);
+        if let Some((start, end)) = self.run.take() {
+            self.raw.push(RawRun {
+                start,
+                end,
+                own: true,
+            });
             // Tight lists omit paragraph wrappers. A block can interrupt the
             // item's inline content without producing a break event.
             if self.kind == Kind::ListItem {
@@ -286,6 +307,7 @@ struct Link {
     node: NamedNode,
     class: &'static str,
     href: String,
+    link_type: LinkType,
     text: String,
 }
 
@@ -304,6 +326,7 @@ fn structure(
     let mut order: i64 = 0;
     let mut link_count = 0usize;
     let mut extents = Extents::default();
+    let scan_notes = profile.linked_notes.enabled().next().is_some();
 
     // Frontmatter is the YAML block that OPENS the document. pulldown-cmark reads a
     // YAML-style block at any block start, so `---`, text, `---` later on would be a second
@@ -311,15 +334,34 @@ fn structure(
     // setext heading. So it is read here, from the start only, and the body is parsed with
     // those blocks off, over the source with the frontmatter blanked byte for byte:
     // every offset, and so every line, stays where it was.
+    let mut note_body_start = 0;
     let body = match leading_frontmatter(markdown, options) {
         Some((range, yaml)) => {
             frontmatter(&yaml, range.start, doc, profile, lines, out);
             std::borrow::Cow::Owned(blank(markdown, range))
         }
-        None => std::borrow::Cow::Borrowed(markdown),
+        None => {
+            // The frontmatter extension misses lone CR delimiters. Keep the base
+            // lift unchanged, but do not scan the frontmatter as notes.
+            if scan_notes && markdown.starts_with("---") && markdown.contains('\r') {
+                let mut normalized = markdown.as_bytes().to_vec();
+                for i in 0..normalized.len() {
+                    if normalized[i] == b'\r' && normalized.get(i + 1) != Some(&b'\n') {
+                        normalized[i] = b'\n';
+                    }
+                }
+                let normalized =
+                    std::str::from_utf8(&normalized).expect("ASCII replacements keep UTF-8");
+                note_body_start =
+                    leading_frontmatter(normalized, options).map_or(0, |(range, _)| range.end);
+            }
+            std::borrow::Cow::Borrowed(markdown)
+        }
     };
 
+    let mut last_event_end = 0;
     for (event, range) in Parser::new_ext(&body, options).into_offset_iter() {
+        let previous_end = std::mem::replace(&mut last_event_end, range.end);
         match event {
             Event::Start(tag) => {
                 let kind = match &tag {
@@ -430,6 +472,7 @@ fn structure(
                         raw: Vec::new(),
                         run: None,
                         next_column: 0,
+                        opaque: Vec::new(),
                         alignments: match &tag {
                             Tag::Table(alignments) => alignments.clone(),
                             _ => Vec::new(),
@@ -437,16 +480,25 @@ fn structure(
                     });
                 } else {
                     let link = match tag {
-                        Tag::Link { dest_url, .. } => Some(("Link", dest_url)),
-                        Tag::Image { dest_url, .. } => Some(("Image", dest_url)),
+                        Tag::Link {
+                            dest_url,
+                            link_type,
+                            ..
+                        } => Some(("Link", dest_url, link_type)),
+                        Tag::Image {
+                            dest_url,
+                            link_type,
+                            ..
+                        } => Some(("Image", dest_url, link_type)),
                         _ => None,
                     };
-                    if let Some((class, href)) = link {
+                    if let Some((class, href, link_type)) = link {
                         link_count += 1;
                         links.push(Link {
                             node: out.node(&format!("l{link_count}")),
                             class,
                             href: href.to_string(),
+                            link_type,
                             text: String::new(),
                         });
                     }
@@ -474,9 +526,40 @@ fn structure(
                         continue;
                     };
                     frame.flush_run();
+                    if scan_notes
+                        && matches!(
+                            frame.kind,
+                            Kind::Heading | Kind::Paragraph | Kind::ListItem | Kind::TableCell
+                        )
+                    {
+                        linked_notes::scan(
+                            markdown,
+                            note_body_start,
+                            doc,
+                            profile.linked_notes,
+                            lines,
+                            out,
+                            &frame,
+                        );
+                    }
                     finish(markdown, doc, profile, lines, out, &mut stack, frame);
                 } else if matches!(end, TagEnd::Link | TagEnd::Image) {
                     if let Some(link) = links.pop() {
+                        if scan_notes {
+                            if let Some(frame) = stack.last_mut() {
+                                // Only the label of an inline Markdown link is running
+                                // text. Empty labels have no event between the two tags.
+                                match link.link_type {
+                                    LinkType::Inline if previous_end < range.end => {
+                                        frame.opaque.push(previous_end..range.end);
+                                    }
+                                    LinkType::Inline | LinkType::Autolink | LinkType::Email => {
+                                        frame.opaque.push(range.clone());
+                                    }
+                                    _ => {}
+                                }
+                            }
+                        }
                         out.add(link.node.clone(), RDF_TYPE, md(link.class));
                         out.rel(link.node.clone(), "document", doc.iri.clone());
                         out.text(link.node.clone(), "href", &link.href);
@@ -489,7 +572,16 @@ fn structure(
                     }
                 }
             }
-            Event::Text(t) | Event::Code(t) | Event::InlineMath(t) | Event::DisplayMath(t) => {
+            Event::Code(t) | Event::InlineMath(t) | Event::DisplayMath(t) => {
+                if scan_notes {
+                    if let Some(frame) = stack.last_mut() {
+                        frame.opaque.push(range.clone());
+                    }
+                }
+                push_text(&mut stack, &mut links, &t);
+                inline(&mut stack, range);
+            }
+            Event::Text(t) => {
                 push_text(&mut stack, &mut links, &t);
                 inline(&mut stack, range);
             }
@@ -497,7 +589,14 @@ fn structure(
                 // Block-level HTML content: the HtmlBlock's own text.
                 push_text(&mut stack, &mut links, &t);
             }
-            Event::InlineHtml(_) | Event::FootnoteReference(_) => inline(&mut stack, range),
+            Event::InlineHtml(_) | Event::FootnoteReference(_) => {
+                if scan_notes {
+                    if let Some(frame) = stack.last_mut() {
+                        frame.opaque.push(range.clone());
+                    }
+                }
+                inline(&mut stack, range);
+            }
             Event::SoftBreak | Event::HardBreak => {
                 let separator = if stack.last().is_some_and(|f| f.kind == Kind::CodeBlock) {
                     "\n"
@@ -618,7 +717,7 @@ fn finish(
     let raw = frame
         .raw
         .iter()
-        .map(|&(s, e)| markdown[s..e].trim_end())
+        .map(|run| markdown[run.start..run.end].trim_end())
         .collect::<Vec<_>>()
         .join("\n");
     match frame.kind {
@@ -641,7 +740,11 @@ fn finish(
                             parent.text.push(' ');
                         }
                         parent.text.push_str(&text);
-                        parent.raw.extend(frame.raw.iter().copied());
+                        parent.raw.extend(frame.raw.iter().map(|run| RawRun {
+                            start: run.start,
+                            end: run.end,
+                            own: false,
+                        }));
                     }
                 }
             }

@@ -956,3 +956,58 @@ fn a_corpus_past_the_callers_time_budget_is_refused() {
         "{detail}"
     );
 }
+
+#[test]
+fn expects_reports_enabled_linked_note_terms_as_text_and_turtle() {
+    let mapping = "@prefix md: <https://ikigai-rs.dev/ns/md#> .
+        <urn:mapping> a md:Mapping ;
+          md:tag false ; md:wikilink true ; md:blockId true ; md:embed true .";
+    let k = kernel(&[], mapping, None);
+    let endpoint = ikigai_markdown::LINT_EXPECTS_IRI;
+    let text = call(&k, endpoint, &[("mapping", MAPPING_IRI)]).unwrap();
+    assert!(
+        text.contains(
+            "\nLinked-note syntax (the lift profile)\n  md:wikilink\n  md:blockId\n  md:embed\n"
+        ),
+        "{text}"
+    );
+    assert!(!text.contains("md:tag"), "{text}");
+    assert!(!text.contains("md:property"), "{text}");
+    let ttl = call(
+        &k,
+        endpoint,
+        &[("mapping", MAPPING_IRI), ("as", "text/turtle")],
+    )
+    .unwrap();
+    let store = oxigraph::store::Store::new().unwrap();
+    for quad in RdfParser::from_format(RdfFormat::Turtle).for_slice(ttl.as_bytes()) {
+        store.insert(&quad.unwrap()).unwrap();
+    }
+    assert_eq!(
+        select(
+            &store,
+            "PREFIX md: <https://ikigai-rs.dev/ns/md#>
+            SELECT ?term WHERE { ?r a md:LintReport ; md:expects ?term } ORDER BY ?term"
+        ),
+        ["blockId", "embed", "wikilink"].map(|s| vec![format!("{}{s}", ikigai_markdown::MD)]),
+    );
+}
+
+#[test]
+fn mapping_lint_names_invalid_linked_note_switches() {
+    let mapping = "@prefix md: <https://ikigai-rs.dev/ns/md#> .
+        <urn:mapping> a md:Mapping ; md:tag \"true\" ; md:embed true, false .";
+    let report = check_mapping(mapping, MAPPING_IRI);
+    for message in [
+        "md:tag must be a boolean",
+        "md:embed is given more than once",
+    ] {
+        assert!(
+            report.findings.iter().any(|f| f.severity == Severity::Error
+                && f.code == "profile-invalid"
+                && f.message == message),
+            "{report:?}"
+        );
+    }
+    assert!(ikigai_markdown::Mapping::parse(mapping, MAPPING_IRI).is_err());
+}

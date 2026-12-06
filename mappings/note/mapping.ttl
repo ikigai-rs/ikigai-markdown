@@ -1,0 +1,61 @@
+@prefix md: <https://ikigai-rs.dev/ns/md#> .
+
+<urn:markdown:mapping:note> a md:Mapping ;
+    md:wikilink true ;
+    md:tag true ;
+    md:blockId true ;
+    md:property true ;
+    md:embed true ;
+    md:construct """
+        PREFIX md: <https://ikigai-rs.dev/ns/md#>
+        PREFIX dct: <http://purl.org/dc/terms/>
+        PREFIX dcmitype: <http://purl.org/dc/dcmitype/>
+        CONSTRUCT {
+            ?page a dcmitype:Text ; dct:identifier ?path ; dct:title ?title .
+            ?block dct:isPartOf ?page ; dct:description ?text ; dct:identifier ?id .
+        }
+        WHERE {
+            ?page a md:Document ; md:path ?path .
+            {
+                OPTIONAL {
+                    ?property a md:Property ; md:document ?page ; md:key "title" ; md:value ?title .
+                }
+            } UNION {
+                ?block md:document ?page ; md:order ?order .
+                OPTIONAL { ?block md:text ?text }
+                OPTIONAL { ?block md:blockId ?id }
+            }
+        }
+    """ ;
+    md:construct """
+        PREFIX md: <https://ikigai-rs.dev/ns/md#>
+        PREFIX dct: <http://purl.org/dc/terms/>
+        PREFIX oa: <http://www.w3.org/ns/oa#>
+        PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+        CONSTRUCT {
+            ?link a oa:Annotation ; oa:motivatedBy oa:linking ;
+                  oa:hasTarget ?block ; oa:hasBody ?body ; dct:type ?form .
+            ?body a oa:TextualBody ; rdf:value ?name ;
+                  dct:title ?label ; dct:description ?fragment .
+        }
+        WHERE {
+            VALUES (?class ?form) { (md:Wikilink "link") (md:Embed "embed") }
+            ?link a ?class ; md:block ?block ; md:targetName ?name .
+            OPTIONAL { ?link md:label ?label }
+            OPTIONAL { ?link md:fragment ?fragment }
+            BIND(IRI(CONCAT(STR(?link), "-body")) AS ?body)
+        }
+    """ ;
+    md:construct """
+        PREFIX md: <https://ikigai-rs.dev/ns/md#>
+        PREFIX dct: <http://purl.org/dc/terms/>
+        PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+        CONSTRUCT {
+            ?page dct:subject ?concept .
+            ?concept a skos:Concept ; skos:prefLabel ?name .
+        }
+        WHERE {
+            ?tag a md:Tag ; md:document ?page ; md:value ?name .
+            BIND(IRI(CONCAT("urn:markdown:note:tag:", ENCODE_FOR_URI(?name))) AS ?concept)
+        }
+    """ .

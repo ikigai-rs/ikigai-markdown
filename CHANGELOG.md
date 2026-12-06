@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.1
+
+- Added opt-in linked-note syntax for wikilinks, tags, block addresses, property
+  lines, and embeds. The `note` example maps these to Dublin Core, SKOS, and Web
+  Annotation. The expectations report lists enabled terms. Existing mapping files
+  need no changes. Rust callers using an exhaustive `Profile` struct literal can
+  set `linked_notes: Default::default()` to keep the old behavior.
+
 ## 0.7.0
 
 - Moved to ikigai-core 0.5.7.

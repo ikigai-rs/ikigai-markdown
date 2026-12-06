@@ -3,7 +3,7 @@
 //!
 //! A mapping is Turtle, so it is itself a graph — queryable, diffable, and
 //! validatable like anything else in the system. Exactly one subject is typed
-//! `md:Mapping`; it carries three kinds of statement:
+//! `md:Mapping`; it carries statements like these:
 //!
 //! ```turtle
 //! @prefix md: <https://ikigai-rs.dev/ns/md#> .
@@ -24,7 +24,9 @@
 //!   match becomes an `md:Match` carrying the whole match (`md:text`), its
 //!   `md:value` — the named group `v`, else group 1, else the whole match — its
 //!   line, and the innermost block and nearest section it falls in. The pattern is a
-//!   Rust `regex`; the constructs are SPARQL, whose REGEX is XPath-flavoured.
+//!   Rust `regex`; the constructs are SPARQL, whose REGEX is XPath-flavored.
+//! - **`md:wikilink`, `md:tag`, `md:blockId`, `md:property`, `md:embed`** —
+//!   independent booleans enabling linked-note syntax. Absent means false.
 //! - **`md:construct`** — one or more SPARQL CONSTRUCT queries, run independently
 //!   over the document's structural graph. Their union is the document's domain
 //!   graph. They must not emit blank nodes: build IRIs with `IRI(CONCAT(…))`.
@@ -41,7 +43,7 @@ use oxigraph::model::{NamedOrBlankNode, Term, Triple};
 use oxigraph::store::Store;
 use regex::Regex;
 
-use crate::vocab::{md, RDF_TYPE};
+use crate::vocab::{md, RDF_TYPE, XSD_BOOLEAN};
 
 /// A frontmatter key to split into tokens.
 #[derive(Debug, Clone)]
@@ -68,6 +70,42 @@ pub struct Profile {
     pub splits: Vec<Split>,
     /// Patterns to scan for.
     pub citations: Vec<Citation>,
+    /// Opt-in linked-note syntax.
+    pub linked_notes: LinkedNotes,
+}
+
+/// Independent linked-note syntax switches. All are off by default.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct LinkedNotes {
+    /// Recognize double-bracket links.
+    pub wikilink: bool,
+    /// Recognize tags in running text.
+    pub tag: bool,
+    /// Recognize block addresses.
+    pub block_id: bool,
+    /// Recognize property lines.
+    pub property: bool,
+    /// Recognize double-bracket embeds.
+    pub embed: bool,
+}
+
+type Switch = fn(&mut LinkedNotes) -> &mut bool;
+
+impl LinkedNotes {
+    // One ordered list drives both the mapping reader and expectations.
+    const SWITCHES: [(&str, Switch); 5] = [
+        ("wikilink", |p| &mut p.wikilink),
+        ("tag", |p| &mut p.tag),
+        ("blockId", |p| &mut p.block_id),
+        ("property", |p| &mut p.property),
+        ("embed", |p| &mut p.embed),
+    ];
+
+    pub(crate) fn enabled(mut self) -> impl Iterator<Item = &'static str> {
+        Self::SWITCHES
+            .into_iter()
+            .filter_map(move |(name, switch)| (*switch(&mut self)).then_some(name))
+    }
 }
 
 /// A parsed mapping resource.
@@ -261,6 +299,18 @@ pub(crate) fn read_raw(turtle: &str, base: &str) -> Result<RawMapping, String> {
         match citation {
             Ok(citation) => profile.citations.push(citation),
             Err(problem) => problems.push(problem),
+        }
+    }
+    for (term, switch) in LinkedNotes::SWITCHES {
+        match objects(&subject, term).as_slice() {
+            [] => {}
+            [Term::Literal(l)] if l.datatype().as_str() == XSD_BOOLEAN => match l.value() {
+                "true" | "1" => *switch(&mut profile.linked_notes) = true,
+                "false" | "0" => {}
+                _ => problems.push(format!("md:{term} must be a boolean")),
+            },
+            [_] => problems.push(format!("md:{term} must be a boolean")),
+            _ => problems.push(format!("md:{term} is given more than once")),
         }
     }
     // Parse order is the file's order; sort so the lift's node numbering does

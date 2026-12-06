@@ -18,7 +18,8 @@ what the document *is*: frontmatter fields, headings as sections with order and
 containment, list items with their own text, paragraphs, links, code blocks, tables,
 HTML blocks. It does not know what any document is *about*. A test
 (`no_source_file_knows_a_document_process_vocabulary`) fails if a process word shows
-up anywhere in `src/`.
+up anywhere in `src/`. There is no format-specific code apart from the
+opt-in linked-note syntax described below.
 
 **Stage 2, the mapping, is a resource.** A mapping is one Turtle file:
 
@@ -35,13 +36,35 @@ up anywhere in `src/`.
 - **`md:construct`**: SPARQL CONSTRUCTs run over the document's structural graph. Their
   union is the domain graph. They must be repeatable and must not emit blank nodes.
   Build IRIs from stable input keys.
-- **`md:split` and `md:citation`** make up the **lift profile**. It exists because of
+- **`md:split` and `md:citation`** are the data-driven operations in the **lift profile**. It exists because of
   one wall: SPARQL 1.1 cannot split a string into rows (oxigraph adds no function for
   it, and xrust has no `fn:tokenize`). Joining a regex against the entities that exist
   finds every reference to something that *does* exist, and can never find one to
   something that doesn't. So stage 1 applies the profile generically. It splits the
   named keys and scans for the named patterns, and every piece becomes a node. A
   dangling reference is then just data.
+
+**Linked notes** are the stated exception to the generic lift. These five boolean
+terms describe syntax, name no tool, and are off unless a mapping sets them to
+`true`. They add structure without changing ordinary Markdown text or resolving
+any target. Fenced code, inline code, and frontmatter are not scanned for this syntax.
+
+| Enable on a mapping | Source | Structure emitted |
+| --- | --- | --- |
+| `md:wikilink true` | `[[Name]]`, `[[Name\|label]]`, `[[Name#Heading]]` | `md:Wikilink` with literal `md:targetName`, optional `md:label` and `md:fragment` |
+| `md:tag true` | `#tag`, `#nested/tag` | `md:Tag` with `md:value` without the hash |
+| `md:blockId true` | `Text ^id` at the end of a block, or `id:: value` | `md:blockId` on the containing block |
+| `md:property true` | `key:: value` on its own line | `md:Property` with `md:key` and `md:value` |
+| `md:embed true` | `![[Name]]`, `![[Name#^id]]` | `md:Embed` with literal `md:targetName` and the same optional fields as a wikilink |
+
+Use `\|` and `\#` to put a literal pipe or hash in a target name. A caret in
+a name is literal. After a fragment separator, a leading caret is kept in
+`md:fragment`. Tags can contain letters, numbers, underscores, and hyphens,
+with slash-separated segments, and are not read from URL fragments. Block
+addresses use ASCII letters, digits, underscores, and hyphens. Property keys
+use letters, numbers, underscores, and hyphens. The key `id` is reserved for
+block addresses. Reference, tag, and property nodes identify their document,
+containing block, and source line with `md:document`, `md:block`, and `md:line`.
 
 Three teams with three document conventions are three mapping files and zero lines of
 code. `urn:markdown:vocabulary` serves the `md:` terms.
@@ -254,6 +277,14 @@ cargo run --release --example reconcile -- tests/fixtures/example example
 cargo run --release --example reconcile -- tests/fixtures/example mappings/example/mapping.ttl
 ```
 
+## `mappings/note`: linked notes
+
+Install `mappings/note/` as `note` or pass its `mapping.ttl` directly. It enables
+all five syntax switches and uses Dublin Core for pages and their blocks, SKOS
+concepts for tags, and Web Annotation for link and embed occurrences. Each
+annotation targets its source block and keeps the unresolved name in a textual
+body. A `title:: …` property titles the page.
+
 ## Dialect mappings: `lectern` and `mdbook`
 
 Two mappings for real formats ship beside the example. Each is a mapping file only,
@@ -340,8 +371,8 @@ what changed. It is four resources, each with a text face (the default) and a Tu
 
 | resource | what it answers |
 |---|---|
-| `urn:markdown:lint:mapping mapping=…` | The mapping on its own. Every `md:split` and `md:citation` pattern compiles as a Rust regex, every `md:construct` parses and is a repeatable CONSTRUCT within the lift's bounds. What the constructs write is checked against the shape the mapping states with `md:shape`. With no shape, the report says so. |
-| `urn:markdown:lint:expects mapping=…` | What the mapping depends on in a document, for the person writing the documents: the paths, frontmatter keys, headings, heading levels and citation forms it reads, and every other literal its constructs compare document text with. Read straight from the constructs' SPARQL algebra, with nothing run. |
+| `urn:markdown:lint:mapping mapping=…` | The mapping on its own. Lift profile values are valid, split and citation patterns compile as Rust regexes, every `md:construct` parses and is a repeatable CONSTRUCT within the lift's bounds. What the constructs write is checked against the shape the mapping states with `md:shape`. With no shape, the report says so. |
+| `urn:markdown:lint:expects mapping=…` | What the mapping depends on in a document, for the person writing the documents: the paths, frontmatter keys, headings, heading levels and citation forms it reads, and every other literal its constructs compare document text with. Also lists enabled linked-note syntax. The report reads the lift profile and SPARQL algebra without running any construct. |
 | `urn:markdown:lint:snapshot docs=… root=… mapping=…` | A list of documents (one IRI per line, so a list can be piped in) lifted and reduced to what the corpus check compares, as N-Quads with one graph per document, in path order and sorted within each document. Save it, and it is a baseline. |
 | `urn:markdown:lint:corpus docs=… root=… mapping=… baseline=…` | The documents lifted now, compared per document with a baseline snapshot. It reports records and fields lost, gained or changed, citations no longer recognized, headings the mapping reads that vanished or moved, frontmatter keys the mapping does not read, frontmatter that no longer parses, documents the lift cannot read, and values that break the stated shape. The output is sorted and deterministic. |
 
