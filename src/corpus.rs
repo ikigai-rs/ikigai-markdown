@@ -451,7 +451,8 @@ impl Endpoint for LintExpectsEndpoint {
             .summary(
                 "What a mapping depends on in a document, for the author of the documents: \
                  the paths, frontmatter keys, headings, heading levels and citation forms it \
-                 reads, and every other literal its constructs compare a document's text with.",
+                 reads, and every other literal its constructs compare a document's text with. \
+                 Also lists enabled linked-note syntax.",
             )
             .verb(Verb::Source)
             .verb(Verb::Meta)
