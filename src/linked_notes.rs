@@ -153,7 +153,7 @@ impl Scanner<'_> {
             if let Some(reference) = token.name("reference") {
                 self.reference(start, reference.as_str(), token.name("bang").is_some());
             } else if let Some(tag) = token.name("tag") {
-                if self.options.tag && tag_start(self.source, start) {
+                if self.options.tag && tag_start(self.source, start) && !number(tag.as_str()) {
                     let node = self.node(start, "Tag");
                     self.out.text(node, "value", tag.as_str());
                 }
@@ -220,6 +220,11 @@ fn property_parts(text: &str, visible_prefix: usize) -> Option<(&str, &str)> {
         return None;
     }
     Some((key.trim_end(), value))
+}
+
+/// `#123` is an issue or a ranking, not a tag.
+fn number(tag: &str) -> bool {
+    tag.chars().all(char::is_numeric)
 }
 
 fn tag_start(source: &str, offset: usize) -> bool {

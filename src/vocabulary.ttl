@@ -117,8 +117,8 @@ md:label a rdf:Property ; rdfs:label "label" ; rdfs:range xsd:string ;
     rdfs:comment "The explicit label in a double-bracket reference, when present." .
 md:fragment a rdf:Property ; rdfs:label "fragment" ; rdfs:range xsd:string ;
     rdfs:comment "The portion after the fragment separator, retaining any leading caret." .
-md:blockId a rdf:Property ; rdfs:label "block address" ;
-    rdfs:comment "On a block, the address literal without the caret or id prefix. On a mapping, a boolean opt-in to block addresses." .
+md:blockId a rdf:Property ; rdfs:label "block id" ; rdfs:range xsd:string ;
+    rdfs:comment "A block's address, without the caret or id prefix." .
 
 # --- the mapping resource ----------------------------------------------------------
 
@@ -131,6 +131,8 @@ md:pattern a rdf:Property ; rdfs:label "pattern" ; rdfs:domain md:Citation ; rdf
     rdfs:comment "A regex; the named group v, else group 1, is each match's value." .
 md:wikilink a rdf:Property ; rdfs:label "recognize wikilinks" ; rdfs:domain md:Mapping ; rdfs:range xsd:boolean .
 md:tag a rdf:Property ; rdfs:label "recognize tags" ; rdfs:domain md:Mapping ; rdfs:range xsd:boolean .
+md:blockAddress a rdf:Property ; rdfs:label "recognize block addresses" ; rdfs:domain md:Mapping ; rdfs:range xsd:boolean ;
+    rdfs:comment "Each address found is an md:blockId on its block." .
 md:property a rdf:Property ; rdfs:label "recognize property lines" ; rdfs:domain md:Mapping ; rdfs:range xsd:boolean .
 md:embed a rdf:Property ; rdfs:label "recognize embeds" ; rdfs:domain md:Mapping ; rdfs:range xsd:boolean .
 md:construct a rdf:Property ; rdfs:label "construct" ; rdfs:domain md:Mapping ; rdfs:range xsd:string ;

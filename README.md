@@ -53,7 +53,7 @@ any target. Fenced code, inline code, and frontmatter are not scanned for this s
 | --- | --- | --- |
 | `md:wikilink true` | `[[Name]]`, `[[Name\|label]]`, `[[Name#Heading]]` | `md:Wikilink` with literal `md:targetName`, optional `md:label` and `md:fragment` |
 | `md:tag true` | `#tag`, `#nested/tag` | `md:Tag` with `md:value` without the hash |
-| `md:blockId true` | `Text ^id` at the end of a block, or `id:: value` | `md:blockId` on the containing block |
+| `md:blockAddress true` | `Text ^id` at the end of a block, or `id:: value` | `md:blockId` on the containing block |
 | `md:property true` | `key:: value` on its own line | `md:Property` with `md:key` and `md:value` |
 | `md:embed true` | `![[Name]]`, `![[Name#^id]]` | `md:Embed` with literal `md:targetName` and the same optional fields as a wikilink |
 
@@ -61,7 +61,7 @@ Use `\|` and `\#` to put a literal pipe or hash in a target name. A caret in
 a name is literal. After a fragment separator, a leading caret is kept in
 `md:fragment`. Empty labels and fragments are omitted. Tags can contain letters,
 numbers, underscores, and hyphens, with slash-separated segments, and are not
-read from URL fragments. Block addresses use ASCII letters, digits, underscores,
+read from URL fragments. Digits alone are not a tag, so `Issue #123` has none. Block addresses use ASCII letters, digits, underscores,
 and hyphens. A block gets at most one address: a caret address at the end of its
 last line wins, otherwise the first valid `id:: value` wins.
 

@@ -961,13 +961,13 @@ fn a_corpus_past_the_callers_time_budget_is_refused() {
 fn expects_reports_enabled_linked_note_terms_as_text_and_turtle() {
     let mapping = "@prefix md: <https://ikigai-rs.dev/ns/md#> .
         <urn:mapping> a md:Mapping ;
-          md:tag true ; md:wikilink true ; md:blockId true ; md:property true ; md:embed true .";
+          md:tag true ; md:wikilink true ; md:blockAddress true ; md:property true ; md:embed true .";
     let k = kernel(&[], mapping, None);
     let endpoint = ikigai_markdown::LINT_EXPECTS_IRI;
     let text = call(&k, endpoint, &[("mapping", MAPPING_IRI)]).unwrap();
     assert!(
         text.contains(
-            "\nLinked-note syntax (the lift profile)\n  md:wikilink\n  md:tag\n  md:blockId\n  md:property\n  md:embed\n"
+            "\nLinked-note syntax (the lift profile)\n  md:wikilink\n  md:tag\n  md:blockAddress\n  md:property\n  md:embed\n"
         ),
         "{text}"
     );
@@ -987,7 +987,7 @@ fn expects_reports_enabled_linked_note_terms_as_text_and_turtle() {
             "PREFIX md: <https://ikigai-rs.dev/ns/md#>
             SELECT ?term WHERE { ?r a md:LintReport ; md:expects ?term } ORDER BY ?term"
         ),
-        ["blockId", "embed", "property", "tag", "wikilink"]
+        ["blockAddress", "embed", "property", "tag", "wikilink"]
             .map(|s| vec![format!("{}{s}", ikigai_markdown::MD)]),
     );
 }
@@ -1053,19 +1053,23 @@ fn constructs_reading_disabled_linked_note_syntax_warn() {
             "Property",
         ),
         ("?s a md:Embed", "md:embed true", "Embed"),
-        ("?s md:blockId ?id", "md:blockId true", "blockId"),
+        ("?s md:blockId ?id", "md:blockAddress true", "blockId"),
         ("?s md:targetName ?name", "md:embed true", "targetName"),
         ("?s md:label ?label", "md:wikilink true", "label"),
         ("?s md:fragment ?fragment", "md:embed true", "fragment"),
-        ("?s md:blockId+ ?id", "md:blockId true", "blockId"),
+        ("?s md:blockId+ ?id", "md:blockAddress true", "blockId"),
         ("?s (md:label|md:fragment) ?x", "md:wikilink true", "label"),
-        ("?s ^md:blockId ?id", "md:blockId true", "blockId"),
+        ("?s ^md:blockId ?id", "md:blockAddress true", "blockId"),
         (
             "VALUES ?p { md:blockId } ?s ?p ?o",
-            "md:blockId true",
+            "md:blockAddress true",
             "blockId",
         ),
-        ("?s md:block/md:blockId ?id", "md:blockId true", "blockId"),
+        (
+            "?s md:block/md:blockId ?id",
+            "md:blockAddress true",
+            "blockId",
+        ),
         ("VALUES ?class { md:Tag } ?s a ?class", "md:tag true", "Tag"),
     ] {
         let mapping = |profile: &str| {

@@ -574,7 +574,7 @@ fn linked_note_reads(
     let mut reads = BTreeSet::new();
     let mut predicate = |iri: &str| {
         let (term, switches): (_, &[_]) = match iri.strip_prefix(MD) {
-            Some("blockId") => ("blockId", &["blockId"]),
+            Some("blockId") => ("blockId", &["blockAddress"]),
             Some("targetName") => ("targetName", &["wikilink", "embed"]),
             Some("label") => ("label", &["wikilink", "embed"]),
             Some("fragment") => ("fragment", &["wikilink", "embed"]),

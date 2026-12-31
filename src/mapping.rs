@@ -25,7 +25,7 @@
 //!   `md:value` — the named group `v`, else group 1, else the whole match — its
 //!   line, and the innermost block and nearest section it falls in. The pattern is a
 //!   Rust `regex`; the constructs are SPARQL, whose REGEX is XPath-flavored.
-//! - **`md:wikilink`, `md:tag`, `md:blockId`, `md:property`, `md:embed`** —
+//! - **`md:wikilink`, `md:tag`, `md:blockAddress`, `md:property`, `md:embed`** —
 //!   independent booleans enabling linked-note syntax. Absent means false.
 //! - **`md:construct`** — one or more SPARQL CONSTRUCT queries, run independently
 //!   over the document's structural graph. Their union is the document's domain
@@ -96,7 +96,7 @@ impl LinkedNotes {
     const SWITCHES: [(&str, Switch); 5] = [
         ("wikilink", |p| &mut p.wikilink),
         ("tag", |p| &mut p.tag),
-        ("blockId", |p| &mut p.block_id),
+        ("blockAddress", |p| &mut p.block_id),
         ("property", |p| &mut p.property),
         ("embed", |p| &mut p.embed),
     ];

@@ -20,7 +20,7 @@
              shape:name, shape:fragment, shape:tag ;
     md:wikilink true ;
     md:tag true ;
-    md:blockId true ;
+    md:blockAddress true ;
     md:property true ;
     md:embed true ;
     md:construct """

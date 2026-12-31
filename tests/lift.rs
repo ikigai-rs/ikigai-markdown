@@ -523,7 +523,7 @@ fn every_term_the_lift_writes_is_in_the_vocabulary() {
         r#"@prefix md: <https://ikigai-rs.dev/ns/md#> .
            <#m> a md:Mapping ; md:split [ md:key "list" ] ;
              md:citation [ md:name "k" ; md:pattern "Key" ] ;
-             md:wikilink true ; md:tag true ; md:blockId true ; md:property true ; md:embed true ."#,
+             md:wikilink true ; md:tag true ; md:blockAddress true ; md:property true ; md:embed true ."#,
         "urn:test:m",
     )
     .unwrap()
@@ -1021,7 +1021,7 @@ fn each_linked_note_switch_is_independent() {
     for (switch, term) in [
         ("wikilink", "Wikilink"),
         ("tag", "Tag"),
-        ("blockId", "blockId"),
+        ("blockAddress", "blockId"),
         ("property", "Property"),
         ("embed", "Embed"),
     ] {
@@ -1138,7 +1138,8 @@ fn tags_survive_punctuation_but_not_urls_fragments_or_escapes() {
         r#"Tags: (#nested/tag), **#bold**, ‘#café’, [#label](#hidden).
 https://example.org/(#url) www.example.org/#www http://[::1]/(#ipv6)
 <https://example.org/#auto> note#suffix [[Name#fragment]] ![[Name#embed]]
-\#escaped \[[Hidden]] \![[Hidden]]"#,
+\#escaped \[[Hidden]] \![[Hidden]]
+Issue #123, #2026 and #4th; color #fff"#,
         &doc("tag.md"),
         &profile,
     );
@@ -1148,8 +1149,11 @@ https://example.org/(#url) www.example.org/#www http://[::1]/(#ipv6)
             "SELECT ?tag WHERE { ?n a md:Tag ; md:value ?tag } ORDER BY ?tag"
         ),
         vec![
+            // `#123` and `#2026` are numbers, not tags.
+            row(&["4th"]),
             row(&["bold"]),
             row(&["café"]),
+            row(&["fff"]),
             row(&["label"]),
             row(&["nested/tag"])
         ],
@@ -1231,7 +1235,7 @@ fn a_mapping_without_linked_note_switches_keeps_the_default_bytes() {
     assert!(linked_terms(&expected).is_empty());
     for switches in [
         "",
-        "; md:wikilink false ; md:tag false ; md:blockId false ; md:property false ; md:embed false",
+        "; md:wikilink false ; md:tag false ; md:blockAddress false ; md:property false ; md:embed false",
     ] {
         let mapping = Mapping::parse(
             &format!("@prefix md: <https://ikigai-rs.dev/ns/md#> . <#m> a md:Mapping {switches} ."),
